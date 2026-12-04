@@ -203,6 +203,7 @@ function showTip(event, html) {
   tooltip.innerHTML = html;
   tooltip.style.display = "block";
   moveTip(event);
+  requestAnimationFrame(() => tooltip?.classList.add("on"));
 }
 
 function moveTip(event) {
@@ -216,7 +217,7 @@ function moveTip(event) {
 }
 
 function hideTip() {
-  if (tooltip) tooltip.style.display = "none";
+  tooltip?.classList.remove("on");
 }
 
 const tipHtml = (title, rows) =>
