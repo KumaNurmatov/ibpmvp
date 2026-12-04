@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Вход</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🔑</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script src="./lib/theme.js"></script>
+<link rel="stylesheet" href="./styles.css">
+<style>
+  body { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+  .box { width: min(400px, 100%); background: var(--card); border-radius: 28px; padding: 28px; box-shadow: 0 18px 50px rgba(40, 32, 70, .16); }
+  .box .brand { margin-bottom: 20px; }
+  .box button { width: 100%; }
+  .box form { display: grid; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .box .link { border: 0; background: none; padding: 4px; color: var(--accent); }
+  #say { margin: 14px 0 0; }
+</style>
+</head>
+<body>
+<main class="box">
+  <div class="brand"><span class="logo">Az</span><span><b>Айзада</b><span class="src">заказы и расчёты</span></span></div>
+  <div id="view"><p class="src">Проверяю вход…</p></div>
+  <p id="say" class="src" role="status"></p>
+</main>
+<script type="module">
+import { anyAccess, finishSignIn, loadMe, providers, redeem, signInEmail, signInGoogle, signOut, signUpEmail,
+  inviteFrom, takeInvite, whoami } from "./lib/auth.js";
+
+const view = document.querySelector("#view");
+const say = (text, bad = false) => {
+  const p = document.querySelector("#say");
+  p.textContent = text;
+  p.style.color = bad ? "var(--bad)" : "";
+};
+const ERR = { "Invalid login credentials": "неверная почта, логин или пароль", "Email not confirmed": "почта ещё не подтверждена — откройте письмо" };
+const why = (err) => ERR[err.message] || err.message;
+
+/** Куда человек шёл до входа: только свои страницы. */
+function next() {
+  let url = "";
+  try { url = sessionStorage.getItem("ibp.next") || ""; sessionStorage.removeItem("ibp.next"); } catch { /* на главную */ }
+  return url.startsWith(new URL("./", location.href).href) ? url : "./index.html";
+}
+
+async function enter() {
+  await loadMe();
+  if (!whoami().signed) return form();
+  let invited = null;
+  if (!whoami().member) {
+    invited = await redeem();
+    if (invited) await loadMe();
+  }
+  if (whoami().workshop) { location.replace("./ceh.html"); return; }
+  if (anyAccess()) { location.replace(next()); return; }
+  view.innerHTML = `<h1>Доступа пока нет</h1><p class="sub" id="why"></p>${whoami().member ? "" : `<form id="paste">
+      <input id="link" placeholder="Вставьте ссылку-приглашение" aria-label="Ссылка-приглашение" required><button class="primary">Принять приглашение</button></form>`}
+    <button type="button" id="out" style="margin-top:10px">Выйти</button>`;
+  document.querySelector("#paste")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!inviteFrom(document.querySelector("#link").value)) { say("Это не похоже на ссылку-приглашение.", true); return; }
+    say("");
+    try { await enter(); } catch (err) { say(why(err), true); }
+  });
+  document.querySelector("#why").textContent = whoami().member
+    ? `Вы вошли как ${whoami().email}. Осталось, чтобы администратор открыл вам разделы.`
+    : invited === false ? `Приглашение не подошло: оно использовано, отозвано или истекло. Вы вошли как ${whoami().email}.`
+      : `Вы вошли как ${whoami().email}, но вход только по приглашению. Откройте свою ссылку ещё раз или вставьте её сюда.`;
+  document.querySelector("#out").onclick = signOut;
+}
+
+async function form() {
+  const open = await providers().catch(() => ({}));
+  const invited = takeInvite();
+  view.innerHTML = `<h1>Вход</h1><p class="sub">${invited ? "Вас пригласили. Войдите, чтобы принять приглашение." : "Войдите в свой аккаунт."}</p>
+    ${open.google ? '<button type="button" class="primary" id="google">Войти через Google</button>' : ""}
+    <form id="mail">
+      <input id="email" placeholder="Почта или логин" autocomplete="username" autocapitalize="none" spellcheck="false" aria-label="Почта или логин" required>
+      <input type="password" id="pass" placeholder="Пароль" autocomplete="current-password" aria-label="Пароль" minlength="8" required>
+      <button class="${open.google ? "" : "primary"}">Войти</button>
+      ${invited ? '<button type="button" class="link" id="up">Создать аккаунт с этой почтой</button>' : ""}
+    </form>`;
+  const google = document.querySelector("#google");
+  if (google) google.onclick = () => signInGoogle().catch((e) => say(why(e), true));
+  const value = () => [document.querySelector("#email").value.trim(), document.querySelector("#pass").value];
+  document.querySelector("#mail").onsubmit = async (e) => {
+    e.preventDefault();
+    say("Вхожу…");
+    try { await signInEmail(...value()); say(""); await enter(); } catch (err) { say(why(err), true); }
+  };
+  const up = document.querySelector("#up");
+  if (up) up.onclick = async () => {
+    if (!document.querySelector("#mail").reportValidity()) return;
+    say("Создаю…");
+    try {
+      if (await signUpEmail(...value())) { say(""); await enter(); }
+      else say("Мы отправили письмо. Откройте ссылку из него в этом же браузере.");
+    } catch (err) { say(why(err), true); }
+  };
+}
+
+// Ссылку открыли в уже открытой вкладке входа: меняется только хвост адреса,
+// страница сама не перезагружается, и приглашение терялось.
+window.addEventListener("hashchange", () => { if (location.hash.includes("invite=")) location.reload(); });
+
+try {
+  takeInvite();
+  await finishSignIn();
+} catch (err) { say(why(err), true); }
+try { await enter(); } catch (err) { say(`Не получилось: ${why(err)}`, true); await form(); }
+</script>
+</body>
+</html>

@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Фурнитура</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🪡</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script src="./lib/theme.js"></script>
+<link rel="stylesheet" href="./styles.css">
+<style>
+  .bar-top { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .bar-top .grow { flex: 1; }
+  .list { display: grid; gap: 10px; }
+  .list.cards { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+  .it { display: grid; grid-template-columns: auto 54px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); }
+  .it.done { opacity: .6; }
+  .list.cards .it { grid-template-columns: auto minmax(0, 1fr); align-content: start; }
+  .list.cards .it .ph { grid-column: 1 / -1; width: 100%; height: 130px; }
+  .list.cards .it .act { grid-column: 1 / -1; }
+  /* Крупная галочка: на рынке её жмут большим пальцем. */
+  .tick { width: 46px; height: 46px; border-radius: 14px; border: 2px solid var(--axis); background: var(--card); color: transparent; font-size: 22px; padding: 0; }
+  .tick[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: var(--card); }
+  .ph { width: 54px; height: 54px; border-radius: 12px; object-fit: cover; background: var(--shot); display: block; }
+  .it b.t { font-size: 15.5px; }
+  .it .total { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .it .whom { font-size: 13px; color: var(--muted); }
+  .act { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .act button { padding: 8px 11px; }
+  .shop { margin: 18px 0 8px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .shop h2 { margin: 0; }
+  details.gr { margin-bottom: 12px; }
+  details.gr > summary { cursor: pointer; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); font-weight: 600; }
+  details.gr > div { padding: 10px 0 0 12px; }
+  .form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .spent { margin-bottom: 12px; display: grid; gap: 6px; }
+  .spent summary { cursor: pointer; }
+  .spent details > div { margin-top: 6px; }
+  .hint { color: var(--warn); font-size: 13px; }
+  @media (max-width: 640px) {
+    .it { grid-template-columns: auto minmax(0, 1fr); }
+    .it > .ph { display: none; }
+    .list.cards .it > .ph { display: block; }
+    .it .act { grid-column: 1 / -1; justify-content: flex-start; }
+    .act button { padding: 11px 14px; }
+    .pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .pilltab { white-space: nowrap; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="page-head"><h1 class="grow">Фурнитура</h1>
+    <div class="seg" id="seg"><button data-view="list">Список</button><button data-view="cards">Карточки</button></div></div>
+  <div class="pills" id="tabs"></div>
+  <div class="bar-top" id="tools"></div>
+  <div id="form"></div>
+  <div id="body"></div>
+  <p class="src" id="state" role="status"></p>
+</div>
+<script type="module">
+import { can, whoami } from "./lib/auth.js";
+import { money } from "./lib/ledger.js";
+import { modelOf } from "./lib/models.js";
+import { photoUrl } from "./lib/photo.js";
+import { dateRu, escapeHtml, fatal, loadOrders, mountShell, qty } from "./lib/shell.js";
+import { load, save, saveImage } from "./lib/store.js";
+import { BUYERS, calcFor, groupBy, leftover, normalizeSupply, num, shoppingList, spentByDay, STATUS } from "./lib/supplies.js";
+
+mountShell("supplies.html");
+const $ = (s) => document.querySelector(s);
+const editable = can("supplies", "edit");
+const TABS = [["today", "Купить сегодня"], ["need", "Всё, что нужно"], ["carry", "Развезти"], ["shops", "По цехам"], ["models", "По моделям"], ["places", "Адреса цехов"]];
+let data = null, orders = [], tab = new URLSearchParams(location.search).get("tab") || "today";
+if (!TABS.some(([k]) => k === tab)) tab = "today";
+let view = "list";
+try { view = localStorage.getItem("ibp.supView") || "list"; } catch { /* список */ }
+let busy = false;
+
+
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+function orderOf(s) { return orders.find((o) => o.key === s.order); }
+function contract(s) { const o = orderOf(s); return o ? o.contract_no || o.key : `${s.order} (удалён)`; }
+
+/**
+ * Правка с откатом: не записалось — на экране остаётся прежнее. Перед каждой
+ * правкой данные перечитываются: список общий, и чужая отметка не теряется.
+ */
+async function change(fn, message) {
+  if (busy) return;
+  busy = true;
+  $("#state").textContent = "сохраняю…";
+  try {
+    data = await load();
+    const ok = fn();
+    if (ok !== false) await save(data, message);
+    $("#state").textContent = ok === false ? "Уже изменено кем-то другим — список обновлён." : "Сохранено";
+  } catch (err) {
+    data = await load().catch(() => data);
+    $("#state").textContent = `Не сохранилось: ${err.message}`;
+  } finally { busy = false; draw(); }
+}
+const find = (ids) => data.supplies.filter((s) => ids.includes(s.id));
+
+function draw() {
+  const L = { today: data.supplies.filter((s) => s.today && s.status === "need"), need: data.supplies.filter((s) => s.status === "need"),
+    carry: data.supplies.filter((s) => s.status === "bought") };
+  $("#tabs").innerHTML = TABS.map(([k, n]) => `<button class="pilltab" data-tab="${k}" aria-pressed="${k === tab}">${n}${L[k] ? `<i>${L[k].length}</i>` : ""}</button>`).join("");
+  for (const b of document.querySelectorAll("[data-tab]")) b.onclick = () => { tab = b.dataset.tab; history.replaceState(null, "", `?tab=${tab}`); $("#form").innerHTML = ""; draw(); };
+  for (const b of document.querySelectorAll("[data-view]")) {
+    b.setAttribute("aria-pressed", String(b.dataset.view === view));
+    b.onclick = () => { view = b.dataset.view; try { localStorage.setItem("ibp.supView", view); } catch { /* не запомнится */ } draw(); };
+  }
+  $("#tools").innerHTML = editable && tab !== "places" ? `<button type="button" class="primary" id="calc">Рассчитать по заказу</button>
+    <button type="button" id="ask">Цех дозаказал</button>` : "";
+  if ($("#calc")) { $("#calc").onclick = calcForm; $("#ask").onclick = () => itemForm(null); }
+  const cls = `list ${view === "cards" ? "cards" : ""}`;
+  const body = $("#body");
+  if (tab === "today" || tab === "need") body.innerHTML = (tab === "today" ? spent() : "") + buy(L[tab], cls);
+  else if (tab === "carry") body.innerHTML = spent() + carry(L.carry, cls);
+  else if (tab === "places") places();
+  else body.innerHTML = folders(cls);
+  if (tab !== "places") bind();
+}
+
+const line = (g) => [g.name, g.size, g.color].filter(Boolean).map(escapeHtml).join(" · ");
+const amount = (n, unit) => (n === null ? "—" : `${qty(n)} ${escapeHtml(unit)}`);
+const pic = (p) => (p ? `<img class="ph" src="${escapeHtml(photoUrl(p))}" alt="" loading="lazy">` : '<span class="ph"></span>');
+
+/** Сколько потрачено за день. Цен нет ни у одной покупки — строки нет. */
+function spent() {
+  const days = whoami().money ? spentByDay(data.supplies).filter((d) => d.unpriced < d.count) : [];
+  if (!days.length) return "";
+  const row = (d) => `<b>${money(d.total)}</b> <span class="src">позиций: ${d.count}${d.unpriced ? `, без цены: ${d.unpriced}` : ""}</span>`;
+  const now = days.find((d) => d.date === today()), past = days.filter((d) => d !== now);
+  return `<div class="card spent">${now ? `<div>Куплено сегодня: ${row(now)}</div>` : ""}${
+    past.length ? `<details><summary>${now ? "Прошлые дни" : "Покупки по дням"}</summary>${past.map((d) => `<div>${dateRu(d.date)} — ${row(d)}</div>`).join("")}</details>` : ""}</div>`;
+}
+
+function buy(list, cls) {
+  if (!list.length) return `<div class="card src">${tab === "today" ? "На сегодня ничего не отмечено. Отметьте нужное во вкладке «Всё, что нужно»." : "Ничего не нужно покупать."}</div>`;
+  return `<div class="${cls}">${shoppingList(list).map((g) => {
+    const ids = g.items.map((s) => s.id).join(",");
+    const marked = g.items.every((s) => s.today);
+    return `<div class="it">
+      ${editable ? `<button class="tick" data-buy="${ids}" aria-pressed="false" aria-label="Куплено: ${line(g)}">✓</button>` : "<span></span>"}
+      ${pic(g.photo)}
+      <div><b class="t">${line(g)}</b><div class="total">${amount(g.total, g.unit)}</div>
+        ${g.items.map((s) => `<div class="whom">${escapeHtml(s.workshop || "цех не указан")} · ${escapeHtml(contract(s))} · ${amount(s.qty, s.unit)}${
+          s.source === "request" ? " · дозаказ" : ""}${s.due ? ` · к ${dateRu(s.due)}` : ""}${editable ? ` · <a href="#" data-edit="${s.id}">правка</a>` : ""}</div>`).join("")}</div>
+      ${editable ? `<div class="act"><button data-today="${ids}" data-on="${marked ? "" : "1"}">${marked ? "Не сегодня" : "На сегодня"}</button>
+        <button data-aunt="${ids}">Купила Айзада</button></div>` : "<span></span>"}</div>`;
+  }).join("")}</div>`;
+}
+
+function one(s) {
+  return `<div class="it ${s.status === "given" ? "done" : ""}">
+    ${editable && s.status === "need" ? `<button class="tick" data-buy="${s.id}" aria-pressed="false" aria-label="Куплено">✓</button>` : "<span></span>"}
+    ${pic(s.photo)}
+    <div><b class="t">${line(s)}</b> <span class="total">${amount(s.qty, s.unit)}</span>
+      <div class="whom">${escapeHtml(contract(s))} · ${escapeHtml(s.workshop || "цех не указан")} · ${STATUS[s.status]}${
+        s.status !== "need" && s.buyer ? ` (${escapeHtml(s.buyer)})` : ""}${s.given_at ? ` ${dateRu(s.given_at)}` : ""}${
+        s.price !== null ? ` · <span class="m">${money(s.price)}</span>` : ""}${s.note ? ` · ${escapeHtml(s.note)}` : ""}</div></div>
+    ${editable ? `<div class="act">${s.status === "bought" ? `<button class="primary" data-give="${s.id}">Передано</button>` : ""}
+      ${s.status !== "need" ? `<button data-back="${s.id}">Вернуть</button>` : ""}<button data-edit="${s.id}">Правка</button></div>` : "<span></span>"}</div>`;
+}
+
+function carry(list, cls) {
+  if (!list.length) return '<div class="card src">Развозить нечего: купленного и не переданного нет.</div>';
+  return [...groupBy(list, (s) => s.workshop)].map(([shop, items]) => {
+    const w = data.workshops.find((x) => x.name === shop) || {};
+    return `<div class="shop"><h2>${escapeHtml(shop || "Цех не указан")}</h2>
+      <span class="src">${escapeHtml(w.address || "адрес не указан")}${w.phone ? ` · <a href="tel:${escapeHtml(w.phone.replace(/[^+\d]/g, ""))}">${escapeHtml(w.phone)}</a>` : ""}</span>
+      ${editable ? `<button class="primary" data-give="${items.map((s) => s.id).join(",")}">Передано всё</button>` : ""}</div>
+      <div class="${cls}">${items.map(one).join("")}</div>`;
+  }).join("");
+}
+
+function folders(cls) {
+  if (!data.supplies.length) return '<div class="card src">Фурнитуры пока нет.</div>';
+  const keyOf = tab === "shops" ? (s) => s.workshop || "Цех не указан" : (s) => modelOf(data.models, orderOf(s))?.name || "Модель не выбрана";
+  return [...groupBy(data.supplies, keyOf)].sort((a, b) => a[0].localeCompare(b[0], "ru")).map(([name, items]) =>
+    `<details class="gr"><summary>${escapeHtml(name)} <span class="src">${items.filter((s) => s.status === "need").length} купить · ${items.length} всего</span></summary><div>
+      ${[...groupBy(items, (s) => s.order)].map(([, own]) => `<div class="shop"><b>${escapeHtml(contract(own[0]))}</b></div><div class="${cls}">${own.map(one).join("")}</div>`).join("")}</div></details>`).join("");
+}
+
+function bind() {
+  const on = (attr, fn) => { for (const b of $("#body").querySelectorAll(`[data-${attr}]`)) b.onclick = (e) => { e.preventDefault(); fn(b, b.dataset[attr].split(",")); }; };
+  const bought = (ids, who) => change(() => {
+    const list = find(ids).filter((s) => s.status === "need");
+    for (const s of list) Object.assign(s, { status: "bought", buyer: who, bought_at: today() });
+    return list.length > 0;
+  }, `Фурнитура: купила ${who}`);
+  on("buy", (b, ids) => { b.setAttribute("aria-pressed", "true"); bought(ids, BUYERS[0]); });
+  on("aunt", (b, ids) => bought(ids, BUYERS[1]));
+  on("today", (b, ids) => change(() => { for (const s of find(ids)) s.today = Boolean(b.dataset.on); }, "Фурнитура: список на сегодня"));
+  on("give", (b, ids) => change(() => {
+    const list = find(ids).filter((s) => s.status === "bought");
+    for (const s of list) Object.assign(s, { status: "given", given_at: today(), today: false });
+    return list.length > 0;
+  }, "Фурнитура: передано в цех"));
+  on("back", (b, ids) => change(() => {
+    for (const s of find(ids)) Object.assign(s, s.status === "given" ? { status: "bought", given_at: "" } : { status: "need", buyer: "", bought_at: "" });
+  }, "Фурнитура: отметка снята"));
+  on("edit", (b, [id]) => itemForm(data.supplies.find((s) => s.id === id)));
+}
+
+const orderOptions = (value, list = orders) => `<option value="">договор…</option>${[...list].sort((a, b) =>
+  String(b.get("order_date") || "").localeCompare(String(a.get("order_date") || ""))).map((o) =>
+  `<option value="${escapeHtml(o.key)}"${o.key === value ? " selected" : ""}>${escapeHtml(o.contract_no || o.key)} ${escapeHtml(o.get("item") || "")}</option>`).join("")}`;
+const shopOptions = (value) => `<option value="">цех…</option>${data.workshops.map((w) => `<option${w.name === value ? " selected" : ""}>${escapeHtml(w.name)}</option>`).join("")}`;
+const newId = () => crypto.randomUUID();
+
+function calcForm() {
+  const withModel = orders.filter((o) => modelOf(data.models, o)?.accessories.length);
+  $("#form").innerHTML = `<div class="card">${withModel.length ? `<div class="form">
+      <select id="c-order" aria-label="Договор">${orderOptions("", withModel)}</select><select id="c-shop" aria-label="Цех">${shopOptions("")}</select></div>
+      <div id="c-list" style="margin:12px 0"></div><div class="row-line"><button type="button" class="primary" id="c-add" disabled>Добавить</button><button type="button" id="c-no">Отмена</button></div>`
+    : '<p class="src" style="margin:0 0 10px">Ни у одной модели с заказами не заполнена фурнитура. Заполните её в разделе «Модели».</p><button type="button" id="c-no">Закрыть</button>'}</div>`;
+  $("#c-no").onclick = () => { $("#form").innerHTML = ""; };
+  if (!withModel.length) return;
+  const rows = () => {
+    const order = orders.find((o) => o.key === $("#c-order").value);
+    return order && $("#c-shop").value ? calcFor(order, data.models, data.supplies, $("#c-shop").value, newId) : [];
+  };
+  const paint = () => {
+    const list = rows(), order = orders.find((o) => o.key === $("#c-order").value);
+    $("#c-add").disabled = !list.length;
+    $("#c-list").innerHTML = list.map((s) => {
+      const rest = leftover(s, order, orders, data.models, data.supplies);
+      return `<div>${line(s)} — <b>${amount(s.qty, s.unit)}</b>${rest ? `<div class="hint">У цеха могло остаться ≈ ${qty(rest)} ${escapeHtml(s.unit)}. Спросите, из закупки само не вычитается.</div>` : ""}</div>`;
+    }).join("") || (order && $("#c-shop").value ? '<span class="src">По этому договору всё уже рассчитано.</span>' : "");
+  };
+  $("#c-order").onchange = () => { const o = orders.find((x) => x.key === $("#c-order").value); if (o?.workshops.length) $("#c-shop").value = o.workshops[0]; paint(); };
+  $("#c-shop").onchange = paint;
+  $("#c-add").onclick = () => {
+    const key = $("#c-order").value, shop = $("#c-shop").value;
+    $("#form").innerHTML = "";
+    change(() => {
+      const list = calcFor(orders.find((o) => o.key === key), data.models, data.supplies, shop, newId);
+      data.supplies.push(...list);
+      return list.length > 0;
+    }, "Фурнитура: расчёт по заказу");
+  };
+}
+
+function itemForm(item) {
+  const s = item || normalizeSupply({ id: newId(), source: "request", status: "need" });
+  const f = (k, label, value, attrs = "") => `<div><label for="s-${k}">${label}</label><input id="s-${k}" value="${escapeHtml(value ?? "")}" ${attrs}></div>`;
+  $("#form").innerHTML = `<div class="card"><div class="form">
+    <div><label for="s-order">Договор</label><select id="s-order">${orderOptions(s.order)}</select></div>
+    <div><label for="s-workshop">Цех</label><select id="s-workshop">${shopOptions(s.workshop)}</select></div>
+    ${f("name", "Наименование", s.name, 'placeholder="молния"')}${f("size", "Размер", s.size, 'placeholder="60 см"')}${f("color", "Цвет", s.color)}
+    ${f("qty", "Количество", s.qty, 'inputmode="decimal"')}${f("unit", "Единица", s.unit)}${f("due", "Купить к", s.due, 'type="date"')}
+    ${whoami().money ? f("price", "Цена за всё", s.price, 'inputmode="decimal"') : ""}${f("note", "Примечание", s.note)}
+    <div><label for="s-photo">Фото</label><input id="s-photo" type="file" accept="image/*"></div></div>
+    <div class="row-line" style="margin-top:12px"><button type="button" class="primary" id="s-ok">Сохранить</button><button type="button" id="s-no">Отмена</button>
+      ${item ? '<button type="button" class="danger" id="s-del">Удалить</button>' : ""}<span class="src" id="s-state"></span></div></div>`;
+  $("#form").scrollIntoView({ block: "start" });
+  $("#s-no").onclick = () => { $("#form").innerHTML = ""; };
+  if (item) $("#s-del").onclick = () => {
+    if (!confirm(`Удалить «${s.name}»? Запись останется в журнале.`)) return;
+    $("#form").innerHTML = "";
+    change(() => { data.supplies = data.supplies.filter((x) => x.id !== s.id); }, `Фурнитура: удалено ${s.name}`);
+  };
+  $("#s-ok").onclick = async () => {
+    const v = (k) => $(`#s-${k}`)?.value;
+    const next = { order: v("order"), workshop: v("workshop"), name: v("name").trim(), size: v("size").trim(), color: v("color").trim(),
+      qty: num(v("qty")), unit: v("unit").trim() || "шт", due: v("due"), note: v("note").trim(), ...(whoami().money ? { price: num(v("price")) } : {}) };
+    if (!next.order || !next.workshop || !next.name || !(next.qty > 0)) { $("#s-state").textContent = "нужны договор, цех, наименование и количество"; return; }
+    const file = $("#s-photo").files[0];
+    try {
+      if (file) { $("#s-state").textContent = "загружаю фото…"; next.photo = await saveImage(`supply-${s.id}`, file); }
+    } catch (err) { $("#s-state").textContent = err.message; return; }
+    $("#form").innerHTML = "";
+    change(() => {
+      const row = data.supplies.find((x) => x.id === s.id);
+      if (item && !row) return false;
+      if (row) Object.assign(row, next); else data.supplies.push({ ...s, ...next });
+    }, `Фурнитура: ${next.name}`);
+  };
+}
+
+function places() {
+  $("#body").innerHTML = `<div class="card"><table class="sheet-rows"><thead><tr><th>Цех</th><th>Адрес</th><th>Телефон</th></tr></thead><tbody>${data.workshops.map((w) =>
+    `<tr><td>${escapeHtml(w.name)}</td><td><input data-w="${escapeHtml(w.name)}" data-k="address" value="${escapeHtml(w.address)}" aria-label="Адрес" ${editable ? "" : "disabled"}></td>
+     <td><input data-w="${escapeHtml(w.name)}" data-k="phone" type="tel" value="${escapeHtml(w.phone)}" aria-label="Телефон" ${editable ? "" : "disabled"}></td></tr>`).join("")}</tbody></table>
+    ${editable ? '<button type="button" class="primary" id="w-save">Сохранить адреса</button>' : ""}</div>`;
+  if (editable) $("#w-save").onclick = () => {
+    const got = [...document.querySelectorAll("[data-w]")].map((el) => [el.dataset.w, el.dataset.k, el.value.trim()]);
+    change(() => { for (const [name, k, v] of got) { const w = data.workshops.find((x) => x.name === name); if (w) w[k] = v; } }, "Адреса цехов");
+  };
+}
+
+// В самом конце: константы выше к этому моменту уже объявлены.
+try { ({ data, orders } = await loadOrders()); draw(); } catch (err) { fatal(`Не удалось загрузить данные: ${err.message}`); }
+</script>
+</body>
+</html>

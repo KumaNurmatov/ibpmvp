@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Доступы</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>👥</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script src="./lib/theme.js"></script>
+<link rel="stylesheet" href="./styles.css">
+<style>
+  .people { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .person .rights { display: grid; grid-template-columns: 1fr 130px; gap: 6px 10px; align-items: center; margin: 12px 0; font-size: 14px; }
+  .person label.chk, .chk { display: flex; gap: 8px; align-items: center; margin: 4px 0; color: var(--ink); }
+  .chk input { width: auto; }
+  .person.off { opacity: .6; }
+  .log { max-height: 420px; overflow: auto; }
+  #link { display: flex; gap: 8px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Доступы</h1>
+  <p class="sub">Новый человек входит по ссылке и ничего не видит, пока вы не откроете ему разделы.</p>
+  <div id="reminder"></div>
+  <h2>Пригласить</h2>
+  <div class="card">
+    <div class="row-line"><input id="note" placeholder="Для кого, например: Айзада" style="flex:1 1 220px;width:auto" aria-label="Для кого приглашение">
+      <button type="button" class="primary" id="invite">Создать ссылку</button></div>
+    <div id="link" class="hide"><input id="url" readonly aria-label="Ссылка-приглашение"><button type="button" id="copy">Скопировать</button></div>
+    <p class="src" style="margin:8px 0 0">Ссылка на одного человека, действует 7 дней. Показывается один раз.</p>
+    <div id="invites"></div>
+  </div>
+  <h2>Люди</h2>
+  <div class="people" id="people"></div>
+  <h2>Логины цехов</h2>
+  <div class="card">
+    <p class="src" style="margin:0 0 10px">Цех входит на странице <a id="ceh-link" href="./ceh.html">ceh.html</a> и видит только свои открытые договоры и заявки, без цен.</p>
+    <form class="row-line" id="shop-new" onsubmit="return false"><select id="sn-shop" aria-label="Цех" required></select>
+      <input id="sn-login" placeholder="Логин, например mairam" aria-label="Логин" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,29}" title="От 3 до 30 латинских букв и цифр" autocapitalize="none" autocomplete="off" required style="width:auto;flex:1 1 150px">
+      <input id="sn-pass" type="password" placeholder="Пароль, от 8 знаков" aria-label="Пароль" minlength="8" maxlength="72" autocomplete="new-password" required style="width:auto;flex:1 1 150px">
+      <button class="primary">Создать логин</button></form>
+    <p class="src" id="shop-state" role="status" style="margin:8px 0 0"></p>
+    <div id="shops"></div>
+  </div>
+  <h2>Резервная копия</h2>
+  <div class="card"><div class="row-line">
+      <button type="button" class="primary" id="backup">Скачать копию</button>
+      <label class="btn" style="margin:0;cursor:pointer">Восстановить из файла<input type="file" accept="application/json" id="restore" class="hide"></label>
+      <button type="button" id="import" class="hide">Перенести данные с сайта</button>
+      <span class="src" id="bstate"></span></div></div>
+  <h2>Журнал</h2>
+  <div class="card log" id="log"></div>
+</div>
+<script type="module">
+import { SECTIONS, api, rpc, whoami, workshopAccount } from "./lib/auth.js";
+import { escapeHtml, fatal, loadOrders, mountShell } from "./lib/shell.js";
+import { emptyBase, load, prepare, sameData, save } from "./lib/store.js";
+
+mountShell("access.html");
+const $ = (s) => document.querySelector(s);
+const when = (v) => new Date(v).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+let data = null;
+
+try {
+  ({ data } = await loadOrders());
+  $("#import").classList.toggle("hide", !emptyBase());
+  remind();
+  await Promise.all([people(), invites(), shops(), log()]);
+} catch (err) { fatal(`Не удалось загрузить: ${err.message}`); }
+
+// ── люди ──
+async function people() {
+  const [list, grants] = await Promise.all([api("/rest/v1/profiles?workshop=is.null&order=created_at"), api("/rest/v1/grants")]);
+  $("#people").innerHTML = list.map((p) => {
+    const self = p.user_id === whoami().id;
+    const level = (s) => grants.find((g) => g.user_id === p.user_id && g.section === s)?.level || "";
+    return `<div class="card person ${p.active ? "" : "off"}" data-id="${escapeHtml(p.user_id)}">
+      <b>${escapeHtml(p.name || p.email)}</b><div class="src">${escapeHtml(p.email)}${self ? " · это вы" : ""}</div>
+      <label class="chk"><input type="checkbox" data-k="admin" ${p.is_admin ? "checked" : ""} ${self ? "disabled" : ""}> администратор: видит и правит всё</label>
+      <p class="src full">Полный доступ: все разделы на правку, деньги и «Доступы».${self ? " Снять его с себя нельзя, чтобы сайт не остался без администратора." : ""}</p>
+      <div class="rights">${SECTIONS.map(([k, name]) => `<span>${name}</span><select data-s="${k}" aria-label="${name}">
+        ${[["", "нет"], ["view", "просмотр"], ["edit", "правка"]].map(([v, t]) => `<option value="${v}"${level(k) === v ? " selected" : ""}>${t}</option>`).join("")}</select>`).join("")}</div>
+      <label class="chk by-hand"><input type="checkbox" data-k="money" ${p.can_money ? "checked" : ""}> видит деньги</label>
+      <label class="chk"><input type="checkbox" data-k="active" ${p.active ? "checked" : ""} ${self ? "disabled" : ""}> доступ включён</label>
+      <div class="row-line ${self ? "hide" : ""}" style="margin-top:10px"><button type="button" data-save>Сохранить</button><span class="src"></span></div></div>`;
+  }).join("");
+  for (const card of document.querySelectorAll(".person")) {
+    const on = (k) => card.querySelector(`[data-k="${k}"]`).checked;
+    const rights = () => {
+      // Администратору права по разделам не нужны: он видит и правит всё.
+      card.querySelector(".full").classList.toggle("hide", !on("admin"));
+      for (const el of card.querySelectorAll(".rights, .by-hand")) el.classList.toggle("hide", on("admin"));
+    };
+    rights();
+    card.querySelector('[data-k="admin"]').onchange = rights;
+    card.querySelector("[data-save]").onclick = async () => {
+      const state = card.querySelector(".row-line .src");
+      state.textContent = "сохраняю…";
+      try {
+        await rpc("set_access", { person: card.dataset.id, money: on("money"), is_active: on("active"), admin: on("admin"),
+          sections: Object.fromEntries([...card.querySelectorAll("[data-s]")].filter((s) => s.value).map((s) => [s.dataset.s, s.value])) });
+        card.classList.toggle("off", !on("active"));
+        state.textContent = "сохранено";
+      } catch (err) { state.textContent = err.message; }
+    };
+  }
+}
+
+// ── логины цехов ──
+async function shops() {
+  const list = await api("/rest/v1/profiles?workshop=not.is.null&order=created_at");
+  const options = (v) => data.workshops.map((w) => `<option${w.name === v ? " selected" : ""}>${escapeHtml(w.name)}</option>`).join("");
+  if (!$("#sn-shop").options.length) $("#sn-shop").innerHTML = `<option value="">цех…</option>${options("")}`;
+  $("#shops").innerHTML = list.length ? `<table style="margin-top:12px">${list.map((p) => `<tr data-id="${escapeHtml(p.user_id)}"><td><b>${escapeHtml(p.name)}</b></td>
+    <td><select data-shop aria-label="Цех">${options(p.workshop)}</select></td>
+    <td><label class="chk"><input type="checkbox" data-on ${p.active ? "checked" : ""}> включён</label></td>
+    <td class="num"><button type="button" data-pass>Новый пароль</button></td></tr>`).join("")}</table>` : "";
+  const say = (t) => { $("#shop-state").textContent = t; };
+  for (const row of document.querySelectorAll("#shops tr")) {
+    const change = async () => {
+      try {
+        await rpc("set_workshop", { person: row.dataset.id, shop: row.querySelector("[data-shop]").value, is_active: row.querySelector("[data-on]").checked });
+        say("сохранено");
+      } catch (err) { say(err.message); await shops(); }
+    };
+    row.querySelector("[data-shop]").onchange = change;
+    row.querySelector("[data-on]").onchange = change;
+    row.querySelector("[data-pass]").onclick = () => {
+      const cell = row.querySelector(".num");
+      cell.innerHTML = '<form class="row-line"><input type="password" minlength="8" maxlength="72" required placeholder="Новый пароль" aria-label="Новый пароль" autocomplete="new-password" style="width:150px"><button class="primary">Сменить</button></form>';
+      cell.querySelector("input").focus();
+      cell.querySelector("form").onsubmit = async (e) => {
+        e.preventDefault();
+        try { await workshopAccount({ action: "password", person: row.dataset.id, password: cell.querySelector("input").value }); await shops(); say("пароль сменён"); } catch (err) { say(err.message); }
+      };
+    };
+  }
+}
+$("#shop-new").onsubmit = async (e) => {
+  e.preventDefault();
+  $("#shop-state").textContent = "создаю…";
+  try {
+    const login = $("#sn-login").value.trim().toLowerCase();
+    await workshopAccount({ action: "create", workshop: $("#sn-shop").value, login, password: $("#sn-pass").value });
+    $("#shop-new").reset();
+    await shops();
+    $("#shop-state").textContent = `логин ${login} создан`;
+  } catch (err) { $("#shop-state").textContent = err.message; }
+};
+
+// ── приглашения ──
+async function invites() {
+  const list = await api("/rest/v1/invites?used_at=is.null&revoked_at=is.null&order=created_at.desc&select=id,note,expires_at");
+  const live = list.filter((i) => new Date(i.expires_at) > new Date());
+  $("#invites").innerHTML = live.length ? `<table style="margin-top:12px">${live.map((i) => `<tr><td>${escapeHtml(i.note || "без имени")}</td>
+    <td class="src">до ${when(i.expires_at)}</td><td class="num"><button type="button" data-revoke="${escapeHtml(i.id)}">Отозвать</button></td></tr>`).join("")}</table>` : "";
+  for (const b of document.querySelectorAll("[data-revoke]")) {
+    b.onclick = async () => {
+      try { await rpc("revoke_invite", { invite: b.dataset.revoke }); await invites(); } catch (err) { fatal(err.message); }
+    };
+  }
+}
+$("#invite").onclick = async () => {
+  try {
+    const token = await rpc("create_invite", { note: $("#note").value.trim() });
+    $("#url").value = `${new URL("./login.html", location.href).href}#invite=${token}`;
+    $("#link").classList.remove("hide");
+    $("#note").value = "";
+    await invites();
+  } catch (err) { fatal(err.message); }
+};
+$("#copy").onclick = async () => {
+  $("#url").select();
+  try { await navigator.clipboard.writeText($("#url").value); $("#copy").textContent = "Скопировано"; } catch { /* выделено — скопируют руками */ }
+};
+
+// ── резервная копия ──
+/** Копия нужна после каждых четырёх новых заказов. */
+function remind() {
+  const fresh = data.orders.length - (data.backup?.orders ?? 0);
+  $("#reminder").innerHTML = data.orders.length && fresh >= 4
+    ? `<div class="flag warn">Новых заказов с последней копии: ${fresh}. Скачайте резервную копию — кнопка ниже.</div>` : "";
+  if (data.backup?.at) $("#bstate").textContent = `последняя копия ${when(data.backup.at)}, заказов ${data.backup.orders}`;
+}
+$("#backup").onclick = async () => {
+  try {
+    data = await load();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...data, requests: await api("/rest/v1/requests?order=created_at&limit=10000"), request_bills: await api("/rest/v1/request_bills?limit=10000"), packing: await api("/rest/v1/packing?order=created_at&limit=10000") }, null, 1)], { type: "application/json" }));
+    a.download = `копия заказов ${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    data.backup = { at: new Date().toISOString(), orders: data.orders.length };
+    await save(data, "Резервная копия");
+    remind();
+  } catch (err) { $("#bstate").textContent = err.message; }
+};
+
+/** Записать целую копию и перечитать базу: совпало ли до последнего поля. */
+async function put(raw, message) {
+  const want = prepare(raw);
+  await save(want, message);
+  data = await load();
+  const off = sameData(want, data);
+  if (off.length) throw new Error(`не совпало записей: ${off.length}, например ${off[0].kind} ${off[0].id}`);
+  return `перенесено и сверено: заказов ${data.orders.length}, отгрузок ${data.shipments.length}, моделей ${data.models.length}, оплат карго ${data.carriage.length}`;
+}
+$("#import").onclick = async () => {
+  if (!confirm("Перенести заказы с сайта в базу?")) return;
+  $("#bstate").textContent = "переношу…";
+  try {
+    const r = await fetch("./data/orders.json", { cache: "no-store" });
+    if (!r.ok) throw new Error(`файл с данными не нашёлся (${r.status})`);
+    $("#bstate").textContent = await put(await r.json(), "Перенос с сайта");
+    $("#import").classList.add("hide");
+  } catch (err) { $("#bstate").textContent = err.message; }
+};
+$("#restore").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const raw = JSON.parse(await file.text());
+    if (!Array.isArray(raw.orders) || !raw.orders.length) throw new Error("в файле нет заказов");
+    if (!confirm(`Заменить всё в базе копией «${file.name}»: заказов ${raw.orders.length} вместо ${data.orders.length}? Сначала скачается копия того, что есть сейчас.`)) return;
+    if (data.orders.length) await $("#backup").onclick();
+    $("#bstate").textContent = "восстанавливаю…";
+    $("#bstate").textContent = await put(raw, `Восстановление из ${file.name}`);
+  } catch (err) { $("#bstate").textContent = err.message; }
+};
+
+// ── журнал ──
+async function log() {
+  const ACT = { insert: "добавлено", update: "изменено", delete: "удалено" };
+  const KIND = { order: "заказ", shipment: "отгрузка", model: "модель", supplier: "поставщик", supply: "фурнитура", request: "заявка", packing: "список отправки", workshop: "цех", carriage: "оплата карго", meta: "служебное" };
+  const list = await api("/rest/v1/audit?order=n.desc&limit=100&select=at,email,message,action,kind,id,part");
+  $("#log").innerHTML = list.length ? `<table>${list.map((l) => `<tr><td class="src">${when(l.at)}</td><td>${escapeHtml(l.email || "—")}</td>
+    <td>${ACT[l.action] || l.action}: ${KIND[l.kind] || l.kind} ${escapeHtml(l.id)}<div class="src">${escapeHtml(l.message)}</div></td></tr>`).join("")}</table>` : '<span class="src">Пока пусто.</span>';
+}
+</script>
+</body>
+</html>

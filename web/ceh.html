@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Заявки цеха</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🧵</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script src="./lib/theme.js"></script>
+<link rel="stylesheet" href="./styles.css">
+<style>
+  .ceh { max-width: 620px; margin: 0 auto; padding: 16px 16px 60px; }
+  .top { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+  .top .grow { flex: 1; min-width: 100px; }
+  .ceh input, .ceh textarea, .ceh select { width: 100%; font-size: 16px; padding: 12px; }
+  .ceh label { display: block; margin: 16px 0 6px; font-size: 14px; color: var(--muted); }
+  .ceh button { min-height: 46px; }
+  .big { display: grid; gap: 12px; }
+  .big button { font-size: 17px; font-weight: 600; border-radius: var(--r-md); text-align: left; padding: 18px; }
+  .big button small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .ord { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; width: 100%; text-align: left; font-weight: 400; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; margin-bottom: 12px; box-shadow: var(--shadow); }
+  .ord img, .ord .no { width: 84px; height: 104px; object-fit: cover; border-radius: 12px; background: var(--shot); display: block; }
+  .ord b { font-size: 17px; }
+  .ord .n { font-weight: 600; }
+  .dots { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 13.5px; }
+  .dots i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1px solid var(--axis); margin-right: 5px; vertical-align: -1px; }
+  .picks { display: flex; flex-wrap: wrap; gap: 8px; }
+  .picks button { padding: 10px 15px; }
+  .picks button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--on-accent); }
+  .go { display: flex; gap: 10px; margin-top: 22px; }
+  .go .primary { flex: 1; font-size: 16px; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 10px; align-items: center; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: 8px; }
+  .row.on { border-color: var(--brand); }
+  .row .t { font-weight: 600; overflow-wrap: anywhere; }
+  .row .sub { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+  .row .link { border: 0; background: none; color: var(--accent); padding: 0; min-height: 30px; font-size: 13px; text-align: left; }
+  .cell span { display: block; font-size: 13px; color: var(--muted); margin-bottom: 3px; }
+  details.color { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: 8px; }
+  details.color > summary { padding: 14px 16px; cursor: pointer; font-weight: 600; display: flex; justify-content: space-between; gap: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; padding: 0 14px 14px; }
+  .grid input, .bags input { text-align: center; padding: 11px 4px; }
+  .bags { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
+  .sumbox { background: var(--drop); border-radius: var(--r-md); padding: 14px 16px; margin-top: 14px; font-size: 17px; }
+  .good { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; }
+  .req { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px 16px; margin-bottom: 10px; box-shadow: var(--shadow); }
+  .req .line { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); align-items: baseline; flex-wrap: wrap; }
+  .st { display: inline-block; padding: 3px 10px; border-radius: 10px; background: var(--drop); font-size: 13px; }
+  .st.accepted, .st.bought { color: var(--accent); } .st.given, .st.done { color: var(--ok); } .st.question, .st.declined, .st.returned { color: var(--warn); font-weight: 600; }
+  .thumb { max-width: 120px; border-radius: 12px; margin-top: 8px; display: block; }
+</style>
+</head>
+<body>
+<main class="ceh">
+  <div class="top"><b class="grow" id="who"></b>
+    <div class="seg" id="lang"><button type="button" data-lang="ru">Русский</button><button type="button" data-lang="ky">Кыргызча</button></div>
+    <button type="button" id="out" class="hide"></button></div>
+  <div id="view"></div>
+  <p class="src" id="say" role="status"></p>
+</main>
+<script type="module">
+import { loadMe, rpc, signInEmail, signOut, whoami } from "./lib/auth.js";
+import { KY, WORDS } from "./lib/ceh-words.js";
+import { guessHex } from "./lib/colors.js";
+import { photoUrl } from "./lib/photo.js";
+import { COMMON, byColor, duplicate, num, overNorm, readBags, readGrid, sizesOf } from "./lib/requests.js";
+import { saveImage } from "./lib/store.js";
+
+const $ = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* без памяти */ } return null; };
+let lang = WORDS[keep("ibp.lang")] ? keep("ibp.lang") : "ru";
+const t = (k) => WORDS[lang][k] ?? WORDS.ru[k];
+const word = (v) => (lang === "ky" && KY[v]) || v;
+const say = (v, bad = false) => { $("#say").textContent = v; $("#say").style.color = bad ? "var(--bad)" : ""; };
+const n2 = (v) => Number(v).toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const dateRu = (v) => (v ? v.slice(0, 10).split("-").reverse().join(".") : "");
+
+let shop = null, list = [], packs = [], screen = "home", oid = "", busy = false, d = {};
+const orderOf = (id) => shop.orders.find((o) => o.id === id);
+const contract = (id) => { const o = orderOf(id); return o ? o.contract_no || o.id : id; };
+// Черновик свой у каждого договора и вида: звонок или обрыв связи ничего не стирает.
+const key = () => `ibp.ceh.${whoami().id}.${oid}.${screen}`;
+const remember = () => keep(key(), JSON.stringify(d));
+const recall = () => { try { d = JSON.parse(keep(key()) || "{}") || {}; } catch { d = {}; } };
+const forget = () => { keep(key(), null); d = {}; };
+
+for (const b of all("[data-lang]")) b.onclick = () => { lang = b.dataset.lang; keep("ibp.lang", lang); say(""); paint(); };
+$("#out").onclick = () => signOut("./ceh.html");
+
+function paint() {
+  document.documentElement.lang = lang;
+  for (const b of all("[data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+  $("#out").textContent = t("signout");
+  $("#out").classList.toggle("hide", !whoami().signed);
+  $("#who").textContent = shop?.workshop || "";
+  if (!whoami().signed) return login();
+  if (!shop) { $("#view").innerHTML = `<div class="card">${esc(t("closed"))}</div>`; return; }
+  if (["order", "supply", "chz", "extra", "packing"].includes(screen) && !orderOf(oid)) { screen = "home"; say(t("noOrder"), true); }
+  ({ home, order, supply, chz, extra, packing, mine }[screen] || home)();
+}
+function go(s, id = oid) { screen = s; oid = id; say(""); recall(); paint(); scrollTo(0, 0); }
+
+// ── вход ──
+function login() {
+  $("#view").innerHTML = `<h1>${t("enter")}</h1><form id="f"><label for="l">${t("login")}</label><input id="l" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="p">${t("pass")}</label><input id="p" type="password" autocomplete="current-password" required><div class="go"><button class="primary">${t("signin")}</button></div></form>`;
+  $("#f").onsubmit = async (e) => {
+    e.preventDefault();
+    say("…");
+    try { await signInEmail($("#l").value, $("#p").value); say(""); await start(); } catch (err) { say(err.status >= 400 && err.status < 500 ? t("badpass") : t("offline"), true); }
+  };
+}
+async function refresh() { const [a, b] = await Promise.all([rpc("my_requests"), rpc("my_packing")]); list = a || []; packs = b || []; }
+async function start() {
+  await loadMe();
+  shop = null;
+  if (whoami().signed) {
+    shop = await rpc("my_workshop");
+    if (shop) await refresh();
+  }
+  paint();
+}
+
+function show(html) {
+  const wait = list.some((q) => q.status === "question") || packs.some((p) => p.status === "returned");
+  $("#view").innerHTML = `<div class="picks" style="margin-bottom:18px"><button type="button" data-go="home" aria-pressed="${screen !== "mine"}">${t("orders")}</button>
+    <button type="button" data-go="mine" aria-pressed="${screen === "mine"}">${t("mine")}${wait ? " ❗" : ""}</button></div>${html}`;
+  for (const b of all("#view [data-go]")) b.onclick = () => go(b.dataset.go);
+}
+const backTo = (s) => `<button type="button" data-go="${s}">${t("back")}</button>`;
+
+// ── договоры ──
+function face(o) {
+  const own = o.colors, known = own.length && own.every((c) => Number.isFinite(c.qty));
+  const qty = o.divided ? (known ? own.reduce((n, c) => n + c.qty, 0) : null) : o.ordered_qty ?? (known ? own.reduce((n, c) => n + c.qty, 0) : null);
+  return `${o.photo ? `<img src="${esc(photoUrl(o.photo))}" alt="">` : '<span class="no"></span>'}<span><b>${esc(o.contract_no || o.id)}</b><br>${esc(o.item)}${
+    qty ? `<br><span class="n">${n2(qty)} ${t("pcs")}</span>` : ""}<span class="dots">${own.map((c) => { const hex = c.hex || guessHex(c.name); return `<span><i${hex ? ` style="background:${esc(hex)}"` : ""}></i>${esc(c.name)}</span>`; }).join("")}</span>${
+    o.undivided ? `<small class="src">${t("undivided")}</small>` : ""}</span>`;
+}
+function home() {
+  show(`<h1>${t("orders")}</h1>${shop.orders.map((o) => `<button type="button" class="ord" data-o="${esc(o.id)}">${face(o)}</button>`).join("") || `<p class="sub">${t("noOrders")}</p>`}`);
+  for (const b of all("[data-o]")) b.onclick = () => go("order", b.dataset.o);
+}
+function order() {
+  show(`<div class="ord">${face(orderOf(oid))}</div><div class="big"><button type="button" data-go="supply">${t("supply")}</button>
+    <button type="button" data-go="chz">${t("chz")}</button><button type="button" data-go="packing">${t("packing")}</button></div><div class="go">${backTo("home")}</div>`);
+}
+
+// ── фурнитура: несколько позиций одной заявкой ──
+function catalog() {
+  const acc = orderOf(oid).accessories || [];
+  return acc.length ? acc.map((a) => ({ name: a.name, size: a.size || "", unit: a.unit || "шт", photo: a.photo })) : COMMON.map(([name, unit]) => ({ name, size: "", unit }));
+}
+function chosen() {
+  const out = [], bad = [];
+  catalog().forEach((a, i) => {
+    const put = (v, color) => { const s = String(v ?? "").trim(); if (!s) return; const n = num(s); if (n > 0 && n < 1000000) out.push({ kind: "supply", order_id: oid, name: a.name, size: a.size, unit: a.unit, color, qty: n }); else bad.push(a.name); };
+    if (d.split?.[i]) for (const [color, v] of Object.entries(d.by?.[i] || {})) put(v, color); else put(d.qty?.[i], "");
+  });
+  return { out, bad };
+}
+function supply() {
+  const o = orderOf(oid), cat = catalog(), dates = [["", t("noDate")], [day(0), t("today")], [day(1), t("tomorrow")], [day(3), t("days3")]];
+  show(`<h1>${t("supply")} · ${esc(contract(oid))}</h1><p class="sub">${o.accessories?.length ? t("pick") : t("noList")}</p>
+    ${cat.map((a, i) => `<div class="row" data-row="${i}"><div><span class="t">${esc(word(a.name))}${a.size ? ` ${esc(a.size)}` : ""}</span>
+      ${o.colors.length ? `<br><button type="button" class="link" data-split="${i}">${d.split?.[i] ? "✓ " : ""}${t("split")}</button>` : ""}</div>
+      ${d.split?.[i] ? `<span></span><div class="sub">${o.colors.map((c) => `<div class="cell"><span>${esc(c.name)}, ${esc(word(a.unit))}</span><input inputmode="decimal" maxlength="9" data-by="${i}" data-color="${esc(c.name)}" aria-label="${esc(`${a.name} ${c.name}`)}" value="${esc(d.by?.[i]?.[c.name])}"></div>`).join("")}</div>`
+        : `<input inputmode="decimal" maxlength="9" placeholder="${esc(word(a.unit))}" aria-label="${esc(a.name)}" data-qty="${i}" value="${esc(d.qty?.[i])}">`}</div>`).join("")}
+    <label for="need">${t("need")}</label><div class="picks">${dates.map(([v, n]) => `<button type="button" data-d="${v}" aria-pressed="${(d.need || "") === v}">${n}</button>`).join("")}</div>
+    <label for="note">${t("note")} <span class="src">(${t("optional")})</span></label><textarea id="note" rows="2" maxlength="500">${esc(d.note)}</textarea>
+    <label for="photo">${t("photo")} <span class="src">(${t("optional")})</span></label><input id="photo" type="file" accept="image/*">${d.photo ? `<img class="thumb" src="${esc(photoUrl(d.photo))}" alt="">` : ""}
+    <div id="warn"></div><div class="go">${backTo("order")}<button type="button" class="primary" id="ok"></button></div>`);
+  let warned = "";
+  const paintOk = () => { const { out } = chosen(); $("#ok").textContent = `${t("send")}${out.length ? ` · ${out.length} ${t("items")}` : ""}`;
+    all(".row").forEach((r) => r.classList.toggle("on", [...r.querySelectorAll("input")].some((x) => x.value.trim()))); warned = ""; $("#warn").innerHTML = ""; };
+  for (const el of all("[data-qty]")) el.oninput = () => { (d.qty ||= {})[el.dataset.qty] = el.value; remember(); paintOk(); };
+  for (const el of all("[data-by]")) el.oninput = () => { ((d.by ||= {})[el.dataset.by] ||= {})[el.dataset.color] = el.value; remember(); paintOk(); };
+  for (const b of all("[data-split]")) b.onclick = () => { (d.split ||= {})[b.dataset.split] = !d.split?.[b.dataset.split]; remember(); redraw(supply); };
+  for (const b of all("[data-d]")) b.onclick = () => { d.need = b.dataset.d; remember(); redraw(supply); };
+  $("#note").oninput = () => { d.note = $("#note").value; remember(); };
+  $("#photo").onchange = () => pickPhoto(supply);
+  paintOk();
+  $("#ok").onclick = () => {
+    const { out, bad } = chosen();
+    if (bad.length) { say(`${t("badNum")}: ${bad.map(word).join(", ")}`, true); return; }
+    if (!out.length) { say(t("fillOne"), true); return; }
+    const warn = out.flatMap((q) => {
+      const twin = duplicate({ ...q, workshop: "" }, list.map((x) => ({ ...x, workshop: "" }))), over = overNorm(q, o);
+      return [twin && `${word(q.name)} ${q.color}: ${t("dup")}, ${n2(twin.qty)} ${word(twin.unit)}`, over && `${word(q.name)} ${q.color}: ${t("over")} ≈ ${n2(over.norm)}`].filter(Boolean);
+    });
+    if (warn.length && warned !== warn.join()) { warned = warn.join(); $("#warn").innerHTML = warn.map((w) => `<div class="flag warn" style="margin-top:12px">${esc(w)}</div>`).join(""); $("#ok").textContent = t("anyway"); return; }
+    post(() => rpc("send_batch", { ord: oid, items: out.map(({ name, size, color, qty, unit }) => ({ name, size, color, qty: String(qty), unit })), need: d.need || "", note: (d.note || "").trim(), photo: d.photo || "" }));
+  };
+}
+const redraw = (fn) => { const y = scrollY; fn(); scrollTo(0, y); };
+async function pickPhoto(fn) {
+  const file = $("#photo").files[0];
+  if (!file || busy) return;
+  busy = true; say(t("sending"));
+  try { d.photo = await saveImage("request", file); say(""); } catch { say(t("photoBad"), true); }
+  busy = false; remember(); redraw(fn);
+}
+/** Отправить: получилось — черновик стирается, нет — остаётся. */
+async function post(fn) {
+  if (busy) return;
+  busy = true; say(t("sending"));
+  const b = $("#ok"); if (b) b.disabled = true;
+  try {
+    await fn();
+    forget();
+    await refresh().catch(() => {});
+    go("mine"); say(`✅ ${t("sent")}`);
+  } catch (err) {
+    if (err.code === "P0409") { await refresh().catch(() => {}); say(t("taken"), true); } else say(err.code ? err.message : t("offline"), true);
+  } finally { busy = false; const x = $("#ok"); if (x) x.disabled = false; }
+}
+
+// ── честный знак ──
+const asked = (what) => list.find((q) => q.kind === "chz" && q.chz === what && q.order_id === oid && !["cancelled", "declined"].includes(q.status));
+function chz() {
+  const base = asked("base"), more = asked("extra");
+  show(`<h1>${t("chz")} · ${esc(contract(oid))}</h1><div class="big">
+    <button type="button" id="base" ${base ? "disabled" : ""}>${t("chzBase")}${base ? `<small>${t("already")} ${dateRu(base.created_at)}</small>` : ""}</button>
+    <button type="button" ${more ? "disabled" : 'data-go="extra"'}>${t("chzExtra")}<small>${more ? `${t("already")} ${dateRu(more.created_at)}` : t("chzOnce")}</small></button></div><div class="go">${backTo("order")}</div>`);
+  $("#base").onclick = () => { if (confirm(t("chzBaseAsk"))) post(() => rpc("send_chz", { ord: oid, what: "base" })); };
+}
+function extra() {
+  show(`<h1>${t("chzExtra")} · ${esc(contract(oid))}</h1><div class="flag warn" style="margin-bottom:14px">${t("chzOnce")}</div>${gridHtml()}
+    <div class="sumbox">${t("total")}: <b id="tot"></b> ${t("pcs")}</div><div class="go">${backTo("chz")}<button type="button" class="primary" id="ok">${t("send")}</button></div>`);
+  bindGrid(extra);
+  $("#ok").onclick = () => {
+    const g = readGrid(seen());
+    if (g.bad.length) { say(`${t("badNum")}: ${g.bad.join(", ")}`, true); return; }
+    if (!g.items.length) { say(t("fillGrid"), true); return; }
+    if (confirm(`${t("total")}: ${g.total} ${t("pcs")}. ${t("chzAsk")}`)) post(() => rpc("send_chz", { ord: oid, what: "extra", details: g.items }));
+  };
+}
+
+// ── сетка «цвет × размер» ──
+const RANGE = Array.from({ length: 18 }, (_, i) => String(34 + i * 2));
+const sizesFor = (c) => { const s = sizesOf(c.sizes); return s.length ? s : d.from && d.to ? RANGE.filter((x) => Number(x) >= Number(d.from) && Number(x) <= Number(d.to)) : []; };
+/** Только видимые клетки: после смены размеров скрытое не должно уехать. */
+const seen = () => Object.fromEntries(orderOf(oid).colors.map((c) => [c.name, Object.fromEntries(sizesFor(c).map((s) => [s, d.cells?.[c.name]?.[s]]))]));
+function gridHtml() {
+  const o = orderOf(oid), lost = o.colors.some((c) => !sizesOf(c.sizes).length);
+  const pick = (k, name) => `<div class="cell"><span>${name}</span><select data-range="${k}"><option value=""></option>${RANGE.map((x) => `<option${x === d[k] ? " selected" : ""}>${x}</option>`).join("")}</select></div>`;
+  return `${lost ? `<div class="row" style="grid-template-columns:1fr 1fr">${pick("from", t("sizesFrom"))}${pick("to", t("sizesTo"))}</div>` : ""}
+    ${o.colors.map((c) => `<details class="color" data-c="${esc(c.name)}" ${d.open?.[c.name] ?? o.colors.length === 1 ? "open" : ""}><summary><span>${esc(c.name)}</span><span class="src"><b data-sum="${esc(c.name)}"></b>${Number.isFinite(c.qty) ? ` / ${t("plan")} ${n2(c.qty)}` : ""}</span></summary>
+      <div class="grid">${sizesFor(c).map((s) => `<div class="cell"><span>${esc(s)}</span><input inputmode="numeric" maxlength="5" data-cell="${esc(c.name)}" data-size="${esc(s)}" aria-label="${esc(`${c.name} ${s}`)}" value="${esc(d.cells?.[c.name]?.[s])}"></div>`).join("")}</div></details>`).join("")}`;
+}
+function bindGrid(fn, after = () => {}) {
+  const sums = () => {
+    const g = readGrid(seen());
+    for (const el of all("[data-sum]")) el.textContent = n2(byColor(g.items).find((c) => c.color === el.dataset.sum)?.qty || 0);
+    $("#tot").textContent = n2(g.total);
+    after(g);
+  };
+  for (const el of all("[data-cell]")) el.oninput = () => { ((d.cells ||= {})[el.dataset.cell] ||= {})[el.dataset.size] = el.value.trim(); remember(); sums(); };
+  for (const el of all("[data-range]")) el.onchange = () => { d[el.dataset.range] = el.value; remember(); redraw(fn); };
+  for (const el of all("details.color")) el.ontoggle = () => { (d.open ||= {})[el.dataset.c] = el.open; remember(); };
+  sums();
+}
+
+// ── список отправки ──
+function packing() {
+  const bags = d.bags || [];
+  show(`<h1>${t("packing")} · ${esc(contract(oid))}</h1>${gridHtml()}<div class="sumbox">${t("total")}: <b id="tot"></b> ${t("pcs")}</div>
+    <label for="count">${t("bags")}</label><input id="count" inputmode="numeric" maxlength="3" value="${bags.length || ""}">
+    <div class="bags">${bags.map((v, i) => `<div class="cell"><span>${t("bag")} ${i + 1}, ${t("kg")}</span><input inputmode="decimal" maxlength="7" data-bag="${i}" aria-label="${t("bag")} ${i + 1}" value="${esc(v)}"></div>`).join("")}</div>
+    <div class="sumbox">${t("weight")}: <b id="kg"></b> ${t("kg")}</div>
+    <label for="decl">${t("declared")} <span class="src">(${t("optional")})</span></label><input id="decl" inputmode="decimal" maxlength="9" value="${esc(d.declared)}"><div id="same" style="margin-top:8px"></div>
+    <label for="note">${t("note")} <span class="src">(${t("optional")})</span></label><textarea id="note" rows="2" maxlength="500">${esc(d.note)}</textarea>
+    <div class="go">${backTo("order")}<button type="button" class="primary" id="ok">${t("send")}</button></div>`);
+  const weigh = () => {
+    const w = readBags(d.bags), own = num(d.declared);
+    $("#kg").textContent = n2(w.total);
+    const diff = own === null ? null : Math.round((w.total - own) * 100) / 100;
+    $("#same").innerHTML = diff === null || !w.bags.length ? "" : diff === 0 ? `<span class="good">✓ ${t("match")}</span>` : `<span class="bad">${t("differ")}: ${diff > 0 ? "+" : ""}${n2(diff)} ${t("kg")}</span>`;
+  };
+  bindGrid(packing);
+  weigh();
+  $("#count").onchange = () => {
+    const n = Math.min(500, Math.max(0, parseInt($("#count").value, 10) || 0)), now = d.bags || [];
+    d.bags = Array.from({ length: n }, (_, i) => now[i] ?? "");
+    remember(); redraw(packing);
+  };
+  for (const el of all("[data-bag]")) el.oninput = () => { d.bags[el.dataset.bag] = el.value.trim(); remember(); weigh(); };
+  $("#decl").oninput = () => { d.declared = $("#decl").value; remember(); weigh(); };
+  $("#note").oninput = () => { d.note = $("#note").value; remember(); };
+  $("#ok").onclick = () => {
+    const g = readGrid(seen()), w = readBags(d.bags);
+    if (g.bad.length) { say(`${t("badNum")}: ${g.bad.join(", ")}`, true); return; }
+    if (!g.items.length) { say(t("fillGrid"), true); return; }
+    if (!d.bags?.length) { say(t("noBags"), true); return; }
+    if (w.empty.length) { say(`${t("fillBags")}: ${w.empty.join(", ")}`, true); return; }
+    post(() => rpc("send_packing", { ord: oid, items: g.items, bags: w.bags, declared: num(d.declared), note: (d.note || "").trim(), ...(d.list ? { list: d.list } : {}) }));
+  };
+}
+
+// ── мои заявки ──
+function mine() {
+  const groups = new Map();
+  for (const q of list) { const k = q.batch || q.id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(q); }
+  const st = (q) => (q.kind === "chz" && q.status === "given" ? "done" : q.status);
+  const cards = [...groups.values()].map((g) => ({ at: g[0].created_at, html: `<div class="req"><div><b>${g[0].kind === "chz" ? t("chz") : t("supply")} · ${esc(contract(g[0].order_id))}</b> <span class="src">${t("date")} ${dateRu(g[0].created_at)}${g[0].need_by ? ` · ${t("need").toLowerCase()}: ${dateRu(g[0].need_by)}` : ""}</span></div>
+      ${g.map((q) => `<div class="line"><span>${esc(q.kind === "chz" ? (q.chz === "extra" ? `${t("chzExtra")}: ${n2(q.qty)} ${t("pcs")}` : t("chzBase")) : `${[word(q.name), q.size, q.color].filter(Boolean).join(" · ")} — ${n2(q.qty)} ${word(q.unit)}`)}</span><span class="st ${st(q)}">${t(`s_${st(q)}`)}</span>
+        ${q.answer ? `<div class="flag warn" style="flex-basis:100%">${t("answer")}: ${esc(q.answer)}</div>` : ""}${q.status === "new" || q.status === "question" ? `<button type="button" data-cancel="${esc(q.id)}">${t("cancel")}</button>` : ""}</div>`).join("")}
+      ${g[0].note ? `<div class="src">${esc(g[0].note)}</div>` : ""}${g[0].photo ? `<img class="thumb" src="${esc(photoUrl(g[0].photo))}" alt="" loading="lazy">` : ""}</div>` }))
+    .concat(packs.map((p) => ({ at: p.created_at, html: `<div class="req"><div><b>${t("packing")} · ${esc(contract(p.order_id))}</b> <span class="src">${t("date")} ${dateRu(p.created_at)}</span> <span class="st ${p.status}">${t(`p_${p.status}`)}</span></div>
+      ${byColor(p.items).map((c) => `<div class="line"><span>${esc(c.color)}</span><span>${n2(c.qty)} ${t("pcs")}</span></div>`).join("")}<div class="line"><b>${n2(p.qty)} ${t("pcs")}</b><b>${t("bag").toLowerCase()}: ${p.bags.length} · ${n2(p.weight)} ${t("kg")}</b></div>
+      ${p.answer ? `<div class="flag warn">${t("answer")}: ${esc(p.answer)}</div>` : ""}${p.status !== "accepted" && orderOf(p.order_id) ? `<button type="button" data-pack="${esc(p.id)}">${t("edit")}</button>` : ""}</div>` })))
+    .sort((a, b) => b.at.localeCompare(a.at));
+  show(cards.map((c) => c.html).join("") || `<div class="card src">${t("empty")}</div>`);
+  for (const b of all("[data-cancel]")) b.onclick = async () => {
+    if (!confirm(t("cancelAsk"))) return;
+    let bad = "";
+    try { await rpc("cancel_request", { request: b.dataset.cancel }); } catch (err) { bad = err.code === "P0409" ? t("taken") : t("offline"); }
+    await refresh().catch(() => {});
+    paint(); say(bad, true);
+  };
+  for (const b of all("[data-pack]")) b.onclick = () => {
+    const p = packs.find((x) => x.id === b.dataset.pack);
+    go("packing", p.order_id);
+    d = { list: p.id, cells: {}, open: {}, bags: p.bags.map(String), declared: p.declared === null ? "" : String(p.declared), note: p.note };
+    const nums = p.items.map((x) => Number(x.size)).filter(Number.isFinite);
+    if (nums.length) { d.from = String(Math.min(...nums)); d.to = String(Math.max(...nums)); }
+    for (const x of p.items) { (d.cells[x.color] ||= {})[x.size] = String(x.qty); d.open[x.color] = true; }
+    remember(); paint();
+  };
+}
+
+// Ответы приходят от закупа: вернулись на вкладку — показываем свежее.
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden || !shop || screen !== "mine") return;
+  try { await refresh(); mine(); } catch { /* покажем, когда будет связь */ }
+});
+
+try { await start(); } catch { say(t("offline"), true); }
+</script>
+</body>
+</html>

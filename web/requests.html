@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Запросы на закуп</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🛒</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script src="./lib/theme.js"></script>
+<link rel="stylesheet" href="./styles.css">
+<style>
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 16px; }
+  .filters select { width: auto; flex: 0 1 190px; }
+  .list { display: grid; gap: 12px; }
+  .rq { display: flex; gap: 14px; align-items: flex-start; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow); }
+  .rq > div { flex: 1; min-width: 0; }
+  .rq.late { border-color: var(--bad); }
+  .batch { border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px; display: grid; gap: 10px; background: var(--drop); }
+  .rq summary { cursor: pointer; }
+  .rq .ph { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; background: var(--shot); display: block; }
+  .rq .t { font-size: 16px; overflow-wrap: anywhere; }
+  .rq .n { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rq .row-line { margin-top: 10px; }
+  .rq .flag { margin-top: 8px; }
+  .rq form { display: grid; gap: 8px; margin-top: 10px; max-width: 520px; }
+  .st { padding: 3px 10px; border-radius: 10px; background: var(--drop); font-size: 12.5px; }
+  .st.new { background: var(--brand); color: var(--on-accent); } .st.given { color: var(--ok); } .st.question, .st.declined { color: var(--warn); }
+  .bill { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+  @media (max-width: 640px) { .rq { flex-direction: column; } .rq > div { width: 100%; } .rq button { padding: 11px 14px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Запросы на закуп</h1>
+  <div class="pills" id="tabs"></div>
+  <div class="filters" id="filters"></div>
+  <div id="body"></div>
+  <p class="src" id="state" role="status"></p>
+</div>
+<script type="module">
+import { api, can, rpc, whoami } from "./lib/auth.js";
+import { money } from "./lib/ledger.js";
+import { modelOf } from "./lib/models.js";
+import { photoUrl } from "./lib/photo.js";
+import { countRequests, dateRu, escapeHtml, fatal, loadOrders, mountShell, qty } from "./lib/shell.js";
+import { saveImage } from "./lib/store.js";
+import { KINDS, REQ_STATUS, buyList, byColor, duplicate, normsOf, num, overNorm, packingText, statusOf, strangeColor } from "./lib/requests.js";
+
+mountShell("requests.html");
+const $ = (s) => document.querySelector(s);
+const editable = can("requests", "edit"), rich = whoami().money;
+const TABS = [["new", "Новые"], ["question", "Ждём цех"], ["buy", "Что купить"], ["accepted", "Принято"], ["bought", "Развезти"], ["packs", "Списки отправки"], ["all", "Все"]];
+let data = null, orders = [], list = [], bills = [], packs = [], tab = "new", shop = "", kind = "", open = null, busy = false;
+
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const orderOf = (id) => orders.find((o) => o.key === id);
+const contract = (id) => { const o = orderOf(id); return o ? o.contract_no || o.key : id; };
+const st = (q) => statusOf(q, data.supplies);
+const line = (q) => [q.name, q.size, q.color].filter(Boolean).map(escapeHtml).join(" · ");
+const amount = (n, u) => `${qty(Number(n))} ${escapeHtml(u)}`;
+const IN = { new: ["new"], question: ["question"], accepted: ["accepted"], bought: ["bought"] };
+
+async function fetchAll() {
+  [list, packs, bills] = await Promise.all([api("/rest/v1/requests?order=created_at.desc&limit=1000"), api("/rest/v1/packing?order=created_at.desc&limit=500"), rich ? api("/rest/v1/request_bills?limit=1000") : []]);
+  list = list.map((q) => ({ ...q, qty: Number(q.qty) }));
+}
+async function reload() { ({ data, orders } = await loadOrders()); await fetchAll(); countRequests(); draw(); }
+
+function warnings(q) {
+  const o = orderOf(q.order_id), norms = normsOf(o, o && modelOf(data.models, o)), out = [];
+  if (q.kind === "chz") { const twin = list.find((x) => x.id !== q.id && x.kind === "chz" && x.chz === q.chz && x.order_id === q.order_id && !["cancelled", "declined"].includes(x.status)); if (twin) out.push(`такой же запрос уже прислал цех ${twin.workshop}`); return out; }
+  if (!q.order_id) out.push(q.kind === "other" ? "договор не указан" : "договор не указан — выберите его перед приёмом");
+  else if (!o) out.push("такого договора нет на сайте");
+  else if (o.workshops.length && !o.workshops.includes(q.workshop)) out.push(`договор шьёт другой цех: ${o.workshops.join(", ")}`);
+  else if (o.get("shipment_date")) out.push("договор уже отправлен");
+  const twin = duplicate(q, list.map((x) => ({ ...x, status: st(x) })));
+  if (twin) out.push(`похоже на дубль: ${dateRu(twin.created_at.slice(0, 10))}, ${qty(twin.qty)} ${twin.unit}, ${REQ_STATUS[st(twin)]}`);
+  if (q.kind === "supply") {
+    const s = data.supplies.find((x) => x.id !== q.id && x.workshop === q.workshop && x.order === q.order_id && x.status !== "given"
+      && ["name", "size", "color"].every((k) => x[k].toLowerCase() === q[k].toLowerCase()));
+    if (s) out.push(`уже есть в «Фурнитуре»: ${qty(s.qty)} ${s.unit}, ${s.source === "calc" ? "по расчёту" : "дозаказ"}`);
+  }
+  const over = overNorm(q, norms);
+  if (over) out.push(`больше расчёта: по норме ≈ ${qty(over.norm)} ${q.unit}`);
+  if (strangeColor(q, norms)) out.push("такого цвета нет в договоре");
+  return out;
+}
+
+function draw() {
+  const shown = list.filter((q) => (!shop || q.workshop === shop) && (!kind || q.kind === kind));
+  const papers = packs.filter((p) => !shop || p.workshop === shop);
+  const count = (k) => k === "packs" ? papers.filter((p) => p.status === "sent").length : shown.filter((q) => IN[k]?.includes(st(q))).length;
+  $("#tabs").innerHTML = TABS.map(([k, n]) => `<button class="pilltab" data-tab="${k}" aria-pressed="${k === tab}">${n}${IN[k] || k === "packs" ? `<i>${count(k)}</i>` : ""}</button>`).join("");
+  for (const b of document.querySelectorAll("[data-tab]")) b.onclick = () => { tab = b.dataset.tab; open = null; draw(); };
+  const shops = [...new Set([...list, ...packs].map((q) => q.workshop))].sort((a, b) => a.localeCompare(b, "ru"));
+  $("#filters").innerHTML = `<select id="f-shop" aria-label="Цех"><option value="">все цеха</option>${shops.map((s) => `<option${s === shop ? " selected" : ""}>${escapeHtml(s)}</option>`).join("")}</select>
+    <select id="f-kind" aria-label="Вид"><option value="">всё</option>${Object.entries(KINDS).map(([k, n]) => `<option value="${k}"${k === kind ? " selected" : ""}>${n}</option>`).join("")}</select>
+    <button type="button" id="again">Обновить</button>`;
+  $("#f-shop").onchange = (e) => { shop = e.target.value; draw(); };
+  $("#f-kind").onchange = (e) => { kind = e.target.value; draw(); };
+  $("#again").onclick = () => act(async () => {}, "");
+  if (tab === "packs") { $("#body").innerHTML = papers.length ? `<div class="list">${papers.map(paper).join("")}</div>` : '<div class="card src">Списков отправки пока нет.</div>'; bindPapers(); return; }
+  if (tab === "buy") { $("#body").innerHTML = buy(shown); return; }
+  const mine = shown.filter((q) => tab === "all" || IN[tab].includes(st(q)));
+  $("#body").innerHTML = mine.length ? `<div class="list">${batches(mine)}</div>` : `<div class="card src">${tab === "new" ? "Новых заявок нет." : "Здесь пусто."}</div>`;
+  bind();
+}
+
+/** Позиции одной заявки — вместе, с общей кнопкой. */
+function batches(mine) {
+  const groups = new Map();
+  for (const q of mine) { const k = q.batch || q.id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(q); }
+  return [...groups.values()].map((g) => {
+    if (g.length === 1) return card(g[0]);
+    const fresh = g.filter((q) => ["new", "question"].includes(st(q)) && q.order_id);
+    return `<section class="batch"><div class="row-line"><b>${escapeHtml(g[0].workshop)} · ${escapeHtml(contract(g[0].order_id))}</b><span class="src">позиций: ${g.length}</span>${
+      editable && fresh.length > 1 ? `<button type="button" class="primary" data-all="${fresh.map((q) => q.id).join(",")}">Принять все (${fresh.length})</button>` : ""}</div>${g.map(card).join("")}</section>`;
+  }).join("");
+}
+
+function paper(p) {
+  const o = orderOf(p.order_id), bags = p.bags.map(Number), warn = [];
+  if (p.declared !== null && Math.abs(p.weight - p.declared) > 0.005) warn.push(`вес по мешкам ${qty(p.weight)} кг, по бумажке цеха ${qty(p.declared)} кг`);
+  if (o) for (const c of byColor(p.items)) { const plan = o.colors.find((x) => x.name === c.color); if (!plan) warn.push(`цвета «${c.color}» нет в договоре`); else if (Number.isFinite(plan.qty) && c.qty > plan.qty) warn.push(`${c.color}: ${qty(c.qty)} при плане ${qty(plan.qty)}`); }
+  return `<div class="rq" data-pack="${escapeHtml(p.id)}"><div>
+    <div><span class="st ${{ sent: "new", returned: "question", accepted: "given" }[p.status]}">${{ sent: "новый", returned: "на исправлении", accepted: "принят" }[p.status]}</span> <span class="src">${escapeHtml(p.workshop)} · ${dateRu(p.created_at.slice(0, 10))}</span></div>
+    <div class="t" style="margin-top:6px"><b>${escapeHtml(contract(p.order_id))}</b> ${o ? escapeHtml(o.get("item") || "") : ""}</div>
+    <div><span class="n">${qty(p.qty)} шт</span> · мешков ${bags.length} · ${qty(p.weight)} кг</div>
+    ${warn.map((w) => `<div class="flag warn">${escapeHtml(w)}</div>`).join("")}${p.note ? `<div>${escapeHtml(p.note)}</div>` : ""}${p.answer ? `<div class="src">Ответ цеху: ${escapeHtml(p.answer)}</div>` : ""}
+    <details style="margin-top:8px"><summary>По цветам и размерам</summary>${byColor(p.items).map((c) => `<div><b>${escapeHtml(c.color)} — ${qty(c.qty)}</b> <span class="src">${c.sizes.map((s) => `${escapeHtml(s.size)}–${s.qty}`).join(", ")}</span></div>`).join("")}</details>
+    <details><summary>Вес мешков</summary><span class="src">${bags.map((b, i) => `${i + 1}: ${qty(b)}`).join(" · ")}</span></details>
+    ${open?.id === p.id ? `<form data-form="why" onsubmit="return false"><input name="why" maxlength="500" required placeholder="Что исправить?" aria-label="Что исправить"><div class="row-line"><button class="primary">Вернуть цеху</button><button type="button" data-close>Отмена</button></div></form>` : ""}
+    <div class="row-line">${editable ? (p.status === "accepted" ? '<button type="button" data-p="sent">Снять отметку</button>' : '<button type="button" class="primary" data-p="accepted">Принять</button><button type="button" data-back>Вернуть на исправление</button>') : ""}<button type="button" data-copy>Скопировать текстом</button></div></div></div>`;
+}
+function bindPapers() {
+  for (const box of document.querySelectorAll("[data-pack]")) {
+    const p = packs.find((x) => x.id === box.dataset.pack);
+    const answer = (to, why = "") => act(() => rpc("answer_packing", { list: p.id, to_status: to, ver: p.version, answer: why }));
+    for (const b of box.querySelectorAll("[data-p]")) b.onclick = () => answer(b.dataset.p);
+    const back = box.querySelector("[data-back]");
+    if (back) back.onclick = () => { open = { id: p.id }; draw(); document.querySelector(".rq form input")?.focus(); };
+    const close = box.querySelector("[data-close]");
+    if (close) close.onclick = () => { open = null; draw(); };
+    const form = box.querySelector("form");
+    if (form) form.onsubmit = (e) => { e.preventDefault(); answer("returned", form.elements.why.value.trim()); };
+    box.querySelector("[data-copy]").onclick = async () => {
+      try { await navigator.clipboard.writeText(packingText(p, contract(p.order_id))); $("#state").textContent = "Скопировано"; } catch { $("#state").textContent = "Браузер не дал скопировать."; }
+    };
+  }
+}
+
+function buy(shown) {
+  const groups = buyList(shown.filter((q) => q.kind !== "chz"), data.supplies);
+  if (!groups.length) return '<div class="card src">Принятого и не купленного нет.</div>';
+  return `<div class="list">${groups.map((g) => `<div class="card"><span class="st">${KINDS[g.kind]}</span> <b>${line(g)}</b> — <b>${amount(g.total, g.unit)}</b>
+    ${g.items.map((q) => `<div class="src">${escapeHtml(q.workshop)}${q.order_id ? ` · ${escapeHtml(contract(q.order_id))}` : ""} · ${amount(q.qty, q.unit)}${q.need_by ? ` · к ${dateRu(q.need_by)}` : ""}</div>`).join("")}
+    ${g.kind === "supply" && can("supplies") ? '<div class="src" style="margin-top:6px">Отмечается в разделе <a href="./supplies.html?tab=need">«Фурнитура»</a></div>' : ""}</div>`).join("")}</div>`;
+}
+
+function card(q) {
+  const now = st(q), fresh = now === "new" || now === "question", b = bills.find((x) => x.request_id === q.id);
+  const late = q.need_by && q.need_by < today() && !["given", "declined", "cancelled"].includes(now);
+  const acts = [];
+  if (editable) {
+    if (fresh) acts.push(["accepted", "Принять", "primary"], ["question", "Уточнить"], ["declined", "Отклонить"]);
+    if (now === "accepted") { if (q.kind === "chz") acts.push(["given", "Коды отправлены", "primary"]); else if (q.kind !== "supply") acts.push(["bought", "Куплено", "primary"]); acts.push(["new", "Вернуть в новые"]); }
+    if (q.kind === "chz" && now === "given") acts.push(["accepted", "Вернуть"]);
+    if (q.kind !== "supply" && q.kind !== "chz") {
+      if (now === "bought") acts.push(["given", "Передано", "primary"], ["accepted", "Не куплено"]);
+      if (now === "given") acts.push(["bought", "Не передано"]);
+    }
+    if (now === "declined") acts.push(["new", "Вернуть в новые"]);
+  }
+  return `<div class="rq ${late ? "late" : ""}" data-id="${escapeHtml(q.id)}">
+    ${q.photo ? `<a href="${escapeHtml(photoUrl(q.photo))}" target="_blank" rel="noopener"><img class="ph" src="${escapeHtml(photoUrl(q.photo))}" alt="Фото к заявке" loading="lazy"></a>` : ""}
+    <div><div><span class="st ${now}">${q.kind === "chz" && now === "given" ? "готово" : REQ_STATUS[now]}</span> <span class="src">${KINDS[q.kind]} · ${escapeHtml(q.workshop)} · ${dateRu(q.created_at.slice(0, 10))}${q.taken_by ? ` · взял(а): ${escapeHtml(q.taken_by)}` : ""}</span></div>
+      <div class="t" style="margin-top:6px"><b>${line(q)}</b></div>
+      <div><span class="n">${q.chz === "base" ? "на весь договор" : amount(q.qty, q.unit)}</span> <span class="src">${q.order_id ? escapeHtml(contract(q.order_id)) : "без договора"}${q.need_by ? ` · к ${dateRu(q.need_by)}${late ? " — срок прошёл" : ""}` : ""}</span></div>
+      ${byColor(q.details).map((c) => `<div><b>${escapeHtml(c.color)} — ${qty(c.qty)}</b> <span class="src">${c.sizes.map((s) => `${escapeHtml(s.size)}–${s.qty}`).join(", ")}</span></div>`).join("")}
+      ${q.note ? `<div>${escapeHtml(q.note)}</div>` : ""}${q.answer ? `<div class="src">Ответ цеху: ${escapeHtml(q.answer)}</div>` : ""}
+      ${fresh ? warnings(q).map((w) => `<div class="flag warn">${escapeHtml(w)}</div>`).join("") : ""}
+      ${rich && b ? `<div class="src">Накладная: ${[b.supplier, b.qty !== null ? `${qty(Number(b.qty))} ${b.unit}` : "", b.price !== null ? money(Number(b.price)) : ""].filter(Boolean).map(escapeHtml).join(" · ")}${
+        b.photo ? ` · <a href="${escapeHtml(photoUrl(b.photo))}" target="_blank" rel="noopener">фото</a>` : ""}</div>` : ""}
+      ${q.kind === "supply" && ["accepted", "bought"].includes(now) && can("supplies") ? `<div class="src">Дальше — в разделе <a href="./supplies.html?tab=${now === "bought" ? "carry" : "need"}">«Фурнитура»</a></div>` : ""}
+      ${open?.id === q.id ? openForm(q, b) : ""}
+      ${acts.length ? `<div class="row-line">${fresh && !q.order_id && q.kind !== "other" ? orderSelect() : ""}${acts.map(([to, n, cls = ""]) => `<button type="button" class="${cls}" data-to="${to}">${n}</button>`).join("")}${
+        rich && q.kind !== "supply" && q.kind !== "chz" && ["bought", "given"].includes(now) ? `<button type="button" data-bill>${b ? "Править накладную" : "Накладная"}</button>` : ""}</div>` : ""}</div></div>`;
+}
+const orderSelect = () => `<select data-order aria-label="Договор" style="width:auto;max-width:260px"><option value="">договор…</option>${[...orders].filter((o) => !o.get("shipment_date")).sort((a, b) =>
+  String(b.get("order_date") || "").localeCompare(String(a.get("order_date") || ""))).map((o) => `<option value="${escapeHtml(o.key)}">${escapeHtml(o.contract_no || o.key)} ${escapeHtml(o.get("item") || "")}</option>`).join("")}</select>`;
+
+function openForm(q, b) {
+  if (open.what === "bill") return `<form data-form="bill" onsubmit="return false"><div class="bill"><input name="supplier" placeholder="Поставщик" aria-label="Поставщик" maxlength="120" value="${escapeHtml(b?.supplier ?? "")}">
+    <input name="qty" inputmode="decimal" placeholder="Сколько" aria-label="Сколько" value="${escapeHtml(b?.qty ?? q.qty)}"><input name="unit" placeholder="Единица" aria-label="Единица" maxlength="20" value="${escapeHtml(b?.unit || q.unit)}">
+    <input name="price" inputmode="decimal" placeholder="Сумма" aria-label="Сумма" value="${escapeHtml(b?.price ?? "")}"></div><input name="photo" type="file" accept="image/*" aria-label="Фото накладной">
+    <div class="row-line"><button class="primary">Сохранить</button><button type="button" data-close>Отмена</button></div></form>`;
+  return `<form data-form="why" onsubmit="return false"><input name="why" maxlength="500" required placeholder="${open.what === "question" ? "Что уточнить у цеха?" : "Почему отклоняем?"}" aria-label="Причина">
+    <div class="row-line"><button class="primary">${open.what === "question" ? "Отправить вопрос" : "Отклонить"}</button><button type="button" data-close>Отмена</button></div></form>`;
+}
+
+/** Правка: записали и перечитали. Опоздали — видно чужое решение, а не своё старое. */
+async function act(fn, done = "Сохранено") {
+  if (busy) return;
+  busy = true;
+  $("#state").textContent = "сохраняю…";
+  let note = done;
+  try { await fn(); open = null; } catch (err) { note = err.code === "P0409" ? "Заявку уже изменил кто-то другой — список обновлён." : `Не получилось: ${err.message}`; }
+  try { await reload(); } catch (err) { note = `Не удалось обновить: ${err.message}`; }
+  busy = false;
+  $("#state").textContent = note;
+}
+
+function bind() {
+  for (const b of document.querySelectorAll("[data-all]")) b.onclick = () => act(async () => {
+    for (const id of b.dataset.all.split(",")) { const q = list.find((x) => x.id === id); await rpc("answer_request", { request: q.id, to_status: "accepted", ver: q.version, answer: "", ord: null }); }
+  });
+  for (const box of document.querySelectorAll(".rq")) {
+    const q = list.find((x) => x.id === box.dataset.id);
+    const answer = (to, why = "") => act(() => rpc("answer_request", { request: q.id, to_status: to, ver: q.version, answer: why, ord: box.querySelector("[data-order]")?.value || null }));
+    for (const b of box.querySelectorAll("[data-to]")) b.onclick = () => {
+      const to = b.dataset.to;
+      if (to === "question" || to === "declined") { open = { id: q.id, what: to }; draw(); document.querySelector(".rq form input")?.focus(); return; }
+      if (to === "accepted" && q.kind !== "other" && !q.order_id && !box.querySelector("[data-order]")?.value) { $("#state").textContent = "Сначала выберите договор."; box.querySelector("[data-order]")?.focus(); return; }
+      answer(to);
+    };
+    const bill = box.querySelector("[data-bill]");
+    if (bill) bill.onclick = () => { open = { id: q.id, what: "bill" }; draw(); };
+    const close = box.querySelector("[data-close]");
+    if (close) close.onclick = () => { open = null; draw(); };
+    const form = box.querySelector("form");
+    if (form) form.onsubmit = (e) => {
+      e.preventDefault();
+      const v = (k) => form.elements[k].value.trim();
+      if (form.dataset.form === "why") { answer(open.what, v("why")); return; }
+      const file = form.elements.photo.files[0], old = bills.find((x) => x.request_id === q.id), body = { supplier: v("supplier"), qty: num(v("qty")), unit: v("unit"), price: num(v("price")) };
+      act(async () => rpc("save_bill", { request: q.id, bill: { ...body, photo: file ? await saveImage("request-bill", file) : old?.photo || "" } }));
+    };
+  }
+}
+
+// Заявки приходят сами: раз в минуту и при возврате на вкладку, если ничего не открыто.
+const quiet = async () => { if (document.hidden || busy || open || document.activeElement?.matches("select, input")) return; try { await reload(); } catch { /* в следующий раз */ } };
+setInterval(quiet, 60000);
+document.addEventListener("visibilitychange", quiet);
+
+try { await reload(); } catch (err) { fatal(`Не удалось загрузить: ${err.message}`); }
+</script>
+</body>
+</html>

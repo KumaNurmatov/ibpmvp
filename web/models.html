@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Модели</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🧵</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script src="./lib/theme.js"></script>
+<link rel="stylesheet" href="./styles.css">
+<style>
+  .wrap { max-width: none; }
+  .crumbs { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 14px; color: var(--muted); flex-wrap: wrap; }
+  .crumbs .back { width: 32px; height: 32px; display: inline-grid; place-items: center; padding: 0; }
+  .crumbs a { color: inherit; text-decoration: none; }
+  .crumbs a:hover { text-decoration: underline; }
+  .crumbs b { color: var(--ink); overflow-wrap: anywhere; }
+  .tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 22px; }
+  .tools input { flex: 0 1 320px; }
+  .tools select { width: auto; max-width: 100%; }
+  .tools .grow { flex: 1; }
+
+  /* ── папки ── */
+  .mf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px; }
+  .mf {
+    position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 26px;
+    background: var(--fold-back); text-align: left; overflow: hidden; box-shadow: var(--shadow);
+    transition: transform .22s, box-shadow .22s, background .22s;
+  }
+  .mf:hover, .mf:focus-visible { background: var(--brand); transform: translateY(-3px); }
+  .mf:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .mf .sheet-a, .mf .sheet-b {
+    position: absolute; left: 9%; right: 9%; top: 12%; height: 58%; border-radius: 14px; background: var(--sheet);
+    box-shadow: 0 2px 8px rgba(40, 32, 70, .10); transition: transform .28s;
+  }
+  .mf .sheet-b { transform: rotate(-3deg) translateY(-3px); opacity: .75; }
+  .mf .sheet-a { overflow: hidden; }
+  .mf .sheet-a img { width: 100%; height: 100%; object-fit: cover; object-position: center 8%; display: block; }
+  .mf:hover .sheet-a, .mf:focus-visible .sheet-a { transform: translateY(-5%); }
+  .mf:hover .sheet-b, .mf:focus-visible .sheet-b { transform: rotate(-6deg) translateY(-7%); }
+  .mf svg { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 100%; transition: transform .3s; filter: drop-shadow(0 -2px 5px rgba(40, 32, 70, .12)); }
+  .mf svg .t { stop-color: var(--fold-top); transition: stop-color .22s; }
+  .mf svg .b { stop-color: var(--fold-bottom); transition: stop-color .22s; }
+  .mf:hover svg .t, .mf:focus-visible svg .t { stop-color: #9484dc; }
+  .mf:hover svg .b, .mf:focus-visible svg .b { stop-color: #5b4ba8; }
+  .mf .cap { position: absolute; left: 9%; right: 9%; bottom: 8%; transition: color .22s; color: var(--ink); }
+  .mf .cap b { display: block; font-size: 15px; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+  .mf .cap span { display: block; margin-top: 6px; font-size: 13px; color: var(--muted); transition: color .22s; font-variant-numeric: tabular-nums; }
+  .mf:hover .cap, .mf:focus-visible .cap, .mf:hover .cap span, .mf:focus-visible .cap span { color: #fff; }
+  /* Открытие: створка откидывается, листы выезжают вверх. */
+  .mf.opening { background: var(--brand); }
+  .mf.opening svg { transform: perspective(600px) rotateX(-38deg); }
+  .mf.opening .sheet-a { transform: translateY(-16%) scale(1.05); }
+  .mf.opening .sheet-b { transform: rotate(-9deg) translateY(-16%); }
+  .mf.opening .cap { opacity: 0; }
+
+  /* ── внутри папки ── */
+  .inside-model { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 20px; align-items: start; }
+  .inside-model.solo { grid-template-columns: minmax(0, 1fr); }
+  .mc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+  .mc {
+    display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 14px; padding: 12px; text-decoration: none; color: inherit;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow);
+    transition: transform .18s, border-color .18s; animation: rise .32s both; animation-delay: calc(var(--i) * 45ms);
+  }
+  .mc:hover { transform: translateY(-2px); border-color: var(--brand); }
+  .mc img { width: 104px; aspect-ratio: 3 / 4; height: auto; object-fit: contain; border-radius: var(--r-md); background: var(--shot); display: block; }
+  .mc img.own { object-fit: cover; }
+  .mc .no { font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+  .mc .rows { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 8px 0; font-size: 13px; }
+  .mc .rows span { color: var(--faint); }
+  .mc .rows b { font-weight: 500; font-variant-numeric: tabular-nums; }
+  /* Только сдвиг, без прозрачности: если вкладка в фоне, карточки всё равно видны. */
+  @keyframes rise { from { transform: translateY(14px); } }
+  .info { position: sticky; top: 18px; }
+  .info h2 { margin: 0; font-size: 16px; }
+  .info img.big { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; object-position: center 22%; border-radius: var(--r-md); background: var(--shot); margin: 12px 0; display: block; }
+  .info dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; margin: 0 0 14px; font-size: 13px; }
+  .info dt { color: var(--faint); }
+  .info dd { margin: 0; text-align: right; font-weight: 500; overflow-wrap: anywhere; }
+  .info h3 { font-size: 13px; margin: 0 0 8px; }
+  .info ul { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; font-size: 13px; }
+  .info li { display: flex; gap: 10px; align-items: center; }
+  .info li .acc-photo { flex: none; }
+  .info li span { min-width: 0; overflow-wrap: anywhere; }
+  .empty { padding: 36px 16px; text-align: center; color: var(--muted); }
+  @media (max-width: 1100px) { .inside-model { grid-template-columns: minmax(0, 1fr); } .info { position: static; } }
+  @media (max-width: 560px) {
+    .mf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .mf { border-radius: 20px; }
+    .mf .cap b { font-size: 12.5px; }
+    .mf .cap span { font-size: 12px; margin-top: 3px; }
+    .mc { grid-template-columns: 84px minmax(0, 1fr); }
+    .mc img { width: 84px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .mf, .mf *, .mc { transition: none; animation: none; } }
+  .saved { color: var(--ok); }
+  .mphoto { width: 150px; aspect-ratio: 3 / 4; height: auto; object-fit: cover; border-radius: var(--r-sm);
+    background: var(--shot); display: block; margin-bottom: 8px; }
+  .acc-photo { width: 46px; height: 46px; object-fit: cover; border-radius: 6px; background: var(--shot); display: block; }
+  .acc-edit td { vertical-align: middle; }
+  .acc-edit input, .acc-edit select { min-width: 0; }
+  .acc-wrap { overflow-x: auto; }
+  .acc-edit { min-width: 640px; }
+  .acc-edit [data-k="name"] { min-width: 170px; }
+  .acc-edit [data-k="size"] { min-width: 120px; }
+  .acc-edit .n { width: 70px; }
+  .acc-edit .u { width: 60px; }
+  .acc-edit select { width: 140px; }
+  .acc-edit label.file { cursor: pointer; display: inline-block; }
+  .acc-edit label.file input { display: none; }
+  .contracts a { display: inline-block; margin: 0 8px 6px 0; }
+  .sup-edit input { min-width: 0; }
+  @media (max-width: 640px) {
+    .acc-edit { min-width: 0; }
+    .acc-edit, .acc-edit tbody, .acc-edit tr, .acc-edit td { display: block; width: 100%; }
+    .acc-edit thead { display: none; }
+    .acc-edit tr { border-bottom: 1px solid var(--line); padding: 6px 0; }
+    .acc-edit .n, .acc-edit .u { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap"><div id="view"></div></div>
+
+<script type="module">
+import { money } from "./lib/ledger.js";
+import { photoImg, photoUrl } from "./lib/photo.js";
+import { dateRu, escapeHtml, fatal, loadOrders, mountShell, paintModelMenu, qty, status, workshopChips } from "./lib/shell.js";
+import { canEdit, save, saveImage } from "./lib/store.js";
+import { findModels, modelQty, newId, normalizeModel, normalizeSupplier, orderQty, ordersOf, supplierName } from "./lib/models.js";
+import { fmtMeters } from "./lib/fabric.js";
+
+mountShell("models.html");
+
+let data = null;
+let orders = [];                 // посчитанные заказы: у них есть стадия
+let draft = null;                // новая модель, пока её не сохранили
+const search = { query: "", fabric: "" };
+const pending = new Map();       // путь фото → файл, ждущий сохранения
+const editable = canEdit("models");
+const view = document.querySelector("#view");
+const INFO_KEY = "ibp.modelInfo";
+let infoOpen = readInfo();
+
+const href = (id, edit = false) => (id ? `?id=${encodeURIComponent(id)}${edit ? "&edit=1" : ""}` : "./models.html");
+
+/** Перейти внутри раздела; кнопки браузера «назад» и «вперёд» работают. */
+function go(id, edit = false) {
+  history.pushState(null, "", href(id, edit));
+  route();
+  window.scrollTo(0, 0);
+}
+
+function route() {
+  const params = new URLSearchParams(location.search);
+  const id = params.get("id") || "";
+  const edit = editable && params.get("edit") === "1";
+  if (id === "suppliers") { paintModelMenu(data.models); drawSuppliers(); return; }
+  const model = data.models.find((m) => m.id === id) || (edit && draft?.id === id ? draft : null);
+  paintModelMenu(data.models, model?.id);
+  document.title = model ? `${model.name} — модели` : "Модели";
+  if (!model) drawFolders();
+  else if (edit) drawModel(model);
+  else drawInside(model);
+}
+window.addEventListener("popstate", route);
+
+/** Путь сверху, как в Finder: «Модели › ФОБУС». Последний пункт — где мы. */
+function crumbs(...parts) {
+  const last = parts.length - 1;
+  const up = parts[last - 1];
+  return `<nav class="crumbs" aria-label="Путь">
+    <button type="button" class="back" data-go="${escapeHtml(up.id)}" aria-label="Назад">←</button>
+    ${parts.map((p, i) => (i === last ? `<b>${escapeHtml(p.name)}</b>`
+      : `<a href="${href(p.id)}" data-go="${escapeHtml(p.id)}">${escapeHtml(p.name)}</a><span aria-hidden="true">›</span>`)).join(" ")}
+  </nav>`;
+}
+
+function bindGo() {
+  for (const el of view.querySelectorAll("[data-go]")) {
+    el.onclick = (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;      // новая вкладка — как обычно
+      e.preventDefault();
+      go(el.dataset.go, el.dataset.edit === "1");
+    };
+  }
+}
+
+// ── папки ──────────────────────────────────────────────────────────────
+
+const FLAP = "M0 88 Q0 72 16 72 H92 C112 72 112 94 132 94 H184 Q200 94 200 110 V174 Q200 200 174 200 H26 Q0 200 0 174 Z";
+
+function drawFolders() {
+  const fabrics = [...new Set(data.models.map((m) => m.fabric.name).filter(Boolean))].sort();
+  view.innerHTML = `<h1>Модели</h1>
+    <div class="tools" style="margin-top:14px">
+      <input type="search" id="q" placeholder="Название, ткань или договор" aria-label="Поиск по моделям" value="${escapeHtml(search.query)}">
+      <select id="by-fabric" aria-label="Фильтр по ткани"><option value="">Все ткани</option>${fabrics.map((f) =>
+        `<option${f === search.fabric ? " selected" : ""}>${escapeHtml(f)}</option>`).join("")}</select>
+      <span class="grow"></span>
+      <button type="button" data-go="suppliers">Поставщики</button>
+      ${editable ? '<button type="button" id="new" class="primary">+ Новая модель</button>' : ""}
+    </div>
+    <div class="mf-grid" id="folders"></div>`;
+  const paint = () => {
+    const found = findModels(data.models, orders, search);
+    document.querySelector("#folders").innerHTML = found.map((m, i) => `
+      <button type="button" class="mf" data-id="${escapeHtml(m.id)}">
+        <span class="sheet-b"></span>
+        <span class="sheet-a">${m.photo ? `<img src="${escapeHtml(photoUrl(m.photo))}" alt="">` : ""}</span>
+        <svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="flap${i}" x1="0" y1="0" x2="0" y2="1">
+          <stop class="t" offset=".3"/><stop class="b" offset="1"/></linearGradient></defs><path d="${FLAP}" fill="url(#flap${i})"/></svg>
+        <span class="cap"><b>${escapeHtml(m.name).replace(/_/g, "_<wbr>")}</b><span>${qty(modelQty(orders, m))} шт</span></span>
+      </button>`).join("") || `<p class="empty">${data.models.length ? "Ничего не нашлось." : "Моделей пока нет."}</p>`;
+    for (const b of view.querySelectorAll(".mf")) {
+      b.onclick = () => {
+        const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        b.classList.add("opening");
+        setTimeout(() => go(b.dataset.id), calm ? 0 : 300);
+      };
+    }
+  };
+  paint();
+  document.querySelector("#q").oninput = (e) => { search.query = e.target.value; paint(); };
+  document.querySelector("#by-fabric").onchange = (e) => { search.fabric = e.target.value; paint(); };
+  const fresh = document.querySelector("#new");
+  if (fresh) fresh.onclick = () => {
+    draft = { ...normalizeModel({ id: newId("m", data.models.map((m) => m.id)) }) };
+    go(draft.id, true);
+  };
+  bindGo();
+}
+
+// ── внутри папки: договоры и «Инфо» ────────────────────────────────────
+
+function drawInside(m) {
+  const linked = ordersOf(orders, m).sort((a, b) => String(b.get("order_date") || "").localeCompare(String(a.get("order_date") || "")));
+  view.innerHTML = `${crumbs({ id: "", name: "Модели" }, { id: m.id, name: m.name })}
+    <div class="page-head"><h1 class="grow" style="overflow-wrap:anywhere">${escapeHtml(m.name)}</h1>
+      ${editable ? `<button type="button" class="primary" data-go="${escapeHtml(m.id)}" data-edit="1">Править</button>` : ""}
+      <button type="button" id="info-toggle" aria-expanded="${infoOpen}">${infoOpen ? "Скрыть инфо" : "Инфо"}</button></div>
+    <div class="inside-model${infoOpen ? "" : " solo"}">
+      <div class="mc-grid">${linked.map(contractCard).join("") ||
+        '<p class="empty">Договоров пока нет. Модель выбирается в карточке заказа.</p>'}</div>
+      ${infoOpen ? infoPanel(m) : ""}
+    </div>`;
+  document.querySelector("#info-toggle").onclick = () => {
+    infoOpen = !infoOpen;
+    try { localStorage.setItem(INFO_KEY, infoOpen ? "1" : "0"); } catch { /* просто не запомнится */ }
+    drawInside(m);
+  };
+  bindGo();
+}
+
+function contractCard(o, i) {
+  const st = status(o);
+  const price = o.get("unit_price");
+  const n = orderQty(o);
+  const rows = [
+    ["Дата", dateRu(o.get("order_date"))],
+    ["Количество", n ? `${qty(n)} шт` : "—"],
+    ["Цветов", o.colors?.length ? String(o.colors.length) : "—"],
+    ...(Number.isFinite(price) ? [["Цена пошива", `${money(price)} / шт`]] : []),
+  ];
+  return `<a class="mc" style="--i:${i}" href="./order.html?id=${encodeURIComponent(o.key)}">
+    ${photoImg(o)}
+    <span><span class="row-line" style="justify-content:space-between"><span class="no">${escapeHtml(o.contract_no || o.key)}</span>
+      <span class="pill ${st.cls}">${escapeHtml(st.name)}</span></span>
+      <span class="rows">${rows.map(([k, v]) => `<span>${k}</span><b>${escapeHtml(v)}</b>`).join("")}</span>
+      <span class="chips">${workshopChips(o) || '<span class="src">цех не указан</span>'}</span></span></a>`;
+}
+
+function infoPanel(m) {
+  const supplier = data.suppliers.find((s) => s.id === m.fabric.supplier);
+  const rows = [
+    ["Ткань", m.fabric.name], ["Состав", m.fabric.composition], ["Ширина", m.fabric.width],
+    ["Расход", m.rate === null ? "" : `≈ ${fmtMeters(m.rate)} м на шт`],
+    ["Поставщик", supplier ? [supplier.name, supplier.container].filter(Boolean).join(", ") : ""],
+  ];
+  return `<aside class="card info" aria-label="Инфо о модели"><h2>Инфо</h2>
+    ${m.photo ? `<img class="big" src="${escapeHtml(photoUrl(m.photo))}" alt="">` : ""}
+    <dl style="margin-top:12px">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(v || "—")}</dd>`).join("")}</dl>
+    <h3>Фурнитура</h3>
+    ${m.accessories.length ? `<ul>${m.accessories.map((a) => `<li>${a.photo
+      ? `<img class="acc-photo" src="${escapeHtml(photoUrl(a.photo))}" alt="">` : ""}<span><b>${escapeHtml(a.name)}</b>
+      <span class="src" style="display:block">${escapeHtml([a.size, a.per_item === null ? "" : `${fmtMeters(a.per_item)} ${a.unit} на шт`,
+        supplierName(data.suppliers, a.supplier)].filter(Boolean).join(" · "))}</span></span></li>`).join("")}</ul>`
+      : '<p class="src" style="margin:0 0 14px">Пока не заполнена.</p>'}
+    ${m.note ? `<p class="src" style="margin:0">${escapeHtml(m.note)}</p>` : ""}</aside>`;
+}
+
+function readInfo() {
+  try { return localStorage.getItem(INFO_KEY) !== "0"; } catch { return true; }
+}
+
+// ── карточка модели ────────────────────────────────────────────────────
+
+const dis = editable ? "" : " disabled";
+const field = (id, label, value, type = "text", ph = "") => `<tr>
+  <th class="key"><label for="${id}" style="margin:0">${escapeHtml(label)}</label></th>
+  <td class="val"><input id="${id}" type="${type}" placeholder="${escapeHtml(ph)}"${dis}
+    value="${value === null || value === undefined ? "" : escapeHtml(value)}"></td></tr>`;
+const block = (name) => `<tr class="block"><th colspan="2">${escapeHtml(name)}</th></tr>`;
+const supplierSelect = (attrs, value) => `<select ${attrs}${dis}>
+  <option value="">—</option>${data.suppliers.map((s) =>
+    `<option value="${escapeHtml(s.id)}"${s.id === value ? " selected" : ""}>${escapeHtml(s.name)}</option>`).join("")}</select>`;
+const src = (path) => (pending.has(path) ? URL.createObjectURL(pending.get(path)) : photoUrl(path));
+
+function drawModel(model) {
+  const m = structuredClone(model);
+  const fresh = !data.models.some((x) => x.id === m.id);
+  const linked = ordersOf(data.orders, m);
+  const f = m.fabric;
+  const path = [{ id: "", name: "Модели" }, ...(fresh ? [] : [{ id: m.id, name: m.name }]), { id: m.id, name: fresh ? "Новая модель" : "Правка" }];
+  view.innerHTML = `${crumbs(...path)}<div class="card"><table class="sheet">
+      ${block("Модель")}
+      ${field("m-name", "Название", m.name, "text", "например, ФУКРА_ПОЛНЫЙЗАМОК")}
+      <tr><th class="key">Фото модели</th><td class="val">
+        ${m.photo ? `<img class="mphoto" id="m-photo-img" src="${escapeHtml(src(m.photo))}" alt="">` : '<img class="mphoto hide" id="m-photo-img" alt="">'}
+        ${editable ? '<input type="file" accept="image/*" id="m-photo">' : ""}</td></tr>
+
+      ${block("Ткань")}
+      ${field("f-name", "Ткань", f.name, "text", "например, Фукра")}
+      ${field("f-composition", "Состав", f.composition, "text", "например, хлопок 35%, полиэстер 65%")}
+      ${field("f-price", "Цена за метр", f.price_per_m, "number")}
+      ${field("f-width", "Ширина", f.width, "text", "например, 180 см")}
+      <tr><th class="key"><label for="f-supplier" style="margin:0">Поставщик ткани</label></th>
+        <td class="val">${supplierSelect('id="f-supplier"', f.supplier)}</td></tr>
+      ${field("m-rate", "Расход на 1 шт, м", m.rate, "number", "примерный; в закупке ткани можно поменять")}
+
+      ${block("Фурнитура")}
+      <tr><td colspan="2">
+        <div class="acc-wrap"><table class="sheet-rows acc-edit" id="acc"></table></div>
+        ${editable ? '<button type="button" id="add-acc" style="margin-top:8px">+ Позиция</button>' : ""}
+        <p class="src" style="margin:6px 0 0">На 1 шт — сколько уходит на одно изделие: 1 молния, 1,2 м резинки. В заказе «Заказ фурнитуры» умножит на количество.</p>
+      </td></tr>
+
+      ${block("Примечание")}
+      <tr><td colspan="2"><textarea id="m-note" rows="2"${dis}>${escapeHtml(m.note)}</textarea></td></tr>
+    </table>
+    <div class="row-line" style="margin-top:14px">
+      <button id="m-save" class="primary"${dis}>Сохранить модель</button>
+      ${editable && !fresh && !linked.length ? '<button id="m-drop" class="danger">Удалить модель</button>' : ""}
+      <span class="src" id="state">${editable ? "" : "только просмотр"}</span>
+    </div></div>`;
+
+  const drawAcc = () => {
+    document.querySelector("#acc").innerHTML = `<thead><tr><th>Фото</th><th>Фурнитура</th><th>Размер / длина</th>
+      <th>На 1 шт</th><th>Ед.</th><th>Поставщик</th><th></th></tr></thead><tbody>${m.accessories.map((a, i) => `<tr>
+      <td>${editable ? `<label class="file" title="Загрузить фото">` : ""}${a.photo
+        ? `<img class="acc-photo" src="${escapeHtml(src(a.photo))}" alt="">` : '<span class="acc-photo"></span>'}${editable
+        ? `<input type="file" accept="image/*" data-aphoto="${i}"></label>` : ""}</td>
+      <td><input data-a="${i}" data-k="name" value="${escapeHtml(a.name)}" placeholder="молния"${dis}></td>
+      <td><input data-a="${i}" data-k="size" value="${escapeHtml(a.size)}" placeholder="длина 60 см"${dis}></td>
+      <td><input class="n" data-a="${i}" data-k="per_item" inputmode="decimal" value="${a.per_item ?? ""}"${dis}></td>
+      <td><input class="u" data-a="${i}" data-k="unit" value="${escapeHtml(a.unit)}"${dis}></td>
+      <td>${supplierSelect(`data-a="${i}" data-k="supplier"`, a.supplier)}</td>
+      <td class="drop">${editable ? `<button type="button" class="icon" data-adrop="${i}" aria-label="Убрать позицию">✕</button>` : ""}</td>
+    </tr>`).join("")}</tbody>`;
+    for (const el of document.querySelectorAll("#acc [data-a]")) {
+      el.onchange = el.oninput = () => {
+        const a = m.accessories[+el.dataset.a];
+        a[el.dataset.k] = el.dataset.k === "per_item" ? numOrNull(el.value) : el.value;
+      };
+    }
+    for (const b of document.querySelectorAll("#acc [data-adrop]")) {
+      b.onclick = () => { m.accessories.splice(+b.dataset.adrop, 1); drawAcc(); };
+    }
+    for (const input of document.querySelectorAll("#acc [data-aphoto]")) {
+      input.onchange = () => {
+        const a = m.accessories[+input.dataset.aphoto];
+        if (!input.files[0]) return;
+        a.photo = `assets/models/${m.id}-${a.id}.jpg`;
+        pending.set(a.photo, input.files[0]);
+        drawAcc();
+      };
+    }
+  };
+  drawAcc();
+  bindGo();
+
+  const add = document.querySelector("#add-acc");
+  if (add) add.onclick = () => {
+    m.accessories.push({ id: newId("f", m.accessories.map((a) => a.id)), name: "", size: "",
+      per_item: 1, unit: "шт", photo: "", supplier: "" });
+    drawAcc();
+  };
+  const photo = document.querySelector("#m-photo");
+  if (photo) photo.onchange = () => {
+    if (!photo.files[0]) return;
+    m.photo = `assets/models/${m.id}.jpg`;
+    pending.set(m.photo, photo.files[0]);
+    const img = document.querySelector("#m-photo-img");
+    img.src = src(m.photo);
+    img.classList.remove("hide");
+  };
+  document.querySelector("#m-save").onclick = () => saveModel(m);
+  const drop = document.querySelector("#m-drop");
+  if (drop) drop.onclick = () => dropModel(m);
+}
+
+async function saveModel(m) {
+  const val = (id) => document.querySelector(id).value;
+  m.name = val("#m-name").trim();
+  if (!m.name) return say("впишите название модели");
+  if (data.models.some((x) => x.id !== m.id && x.name === m.name)) return say(`модель ${m.name} уже есть`);
+  m.fabric = { name: val("#f-name"), composition: val("#f-composition"), price_per_m: numOrNull(val("#f-price")),
+    width: val("#f-width"), supplier: val("#f-supplier") };
+  m.rate = numOrNull(val("#m-rate"));
+  m.note = val("#m-note");
+  const clean = normalizeModel(m);
+  say("сохраняю…");
+  try {
+    clean.photo = await uploadPending(clean.photo);
+    for (const a of clean.accessories) a.photo = await uploadPending(a.photo);
+    const i = data.models.findIndex((x) => x.id === clean.id);
+    const next = i >= 0 ? data.models.map((x) => (x.id === clean.id ? clean : x)) : [...data.models, clean];
+    await save({ ...data, models: next }, `Модель ${clean.name}`);
+    data.models = next;
+    draft = null;
+    go(clean.id);
+    toast("Сохранено");
+  } catch (err) {
+    say(err.message);
+  }
+}
+
+async function dropModel(m) {
+  if (!confirm(`Удалить модель ${m.name}? Она останется в истории правок.`)) return;
+  const was = data.models;
+  data.models = data.models.filter((x) => x.id !== m.id);
+  try {
+    await save(data, `Удалить модель ${m.name}`);
+    go("");
+  } catch (err) {
+    data.models = was;
+    say(err.message);
+  }
+}
+
+/** Выбранное фото уходит в хранилище только при сохранении; в ответ — его адрес. */
+async function uploadPending(path) {
+  if (!path || !pending.has(path)) return path;
+  const url = await saveImage(path.replace(/^.*\//, "").replace(/\.jpg$/, ""), pending.get(path));
+  pending.delete(path);
+  return url;
+}
+
+// ── поставщики ─────────────────────────────────────────────────────────
+
+function drawSuppliers() {
+  const list = structuredClone(data.suppliers);
+  const draw = () => {
+    view.innerHTML = `${crumbs({ id: "", name: "Модели" }, { id: "suppliers", name: "Поставщики" })}<div class="card">
+      <h2 style="margin-top:0">Поставщики ткани и фурнитуры</h2>
+      <table class="sheet-rows sup-edit"><thead><tr><th>Поставщик</th><th>Номер контейнера</th><th>Адрес</th><th>Телефон</th><th></th></tr></thead>
+      <tbody>${list.map((s, i) => `<tr>
+        <td><input data-s="${i}" data-k="name" value="${escapeHtml(s.name)}" placeholder="название"${dis}></td>
+        <td><input data-s="${i}" data-k="container" value="${escapeHtml(s.container)}"${dis}></td>
+        <td><input data-s="${i}" data-k="address" value="${escapeHtml(s.address)}"${dis}></td>
+        <td><input data-s="${i}" data-k="phone" type="tel" value="${escapeHtml(s.phone)}" placeholder="+996"${dis}></td>
+        <td class="drop">${editable ? `<button type="button" class="icon" data-sdrop="${i}" aria-label="Убрать поставщика">✕</button>` : ""}</td>
+      </tr>`).join("")}</tbody></table>
+      ${list.length ? "" : '<p class="src">Поставщиков пока нет.</p>'}
+      <div class="row-line" style="margin-top:12px">
+        ${editable ? '<button type="button" id="s-add">+ Поставщик</button>' : ""}
+        <button id="s-save" class="primary"${dis}>Сохранить поставщиков</button>
+        <span class="src" id="state">${editable ? "" : "только просмотр"}</span>
+      </div></div>`;
+    bindGo();
+    for (const el of document.querySelectorAll("[data-s]")) {
+      el.oninput = () => { list[+el.dataset.s][el.dataset.k] = el.value; };
+    }
+    for (const b of document.querySelectorAll("[data-sdrop]")) {
+      b.onclick = () => { list.splice(+b.dataset.sdrop, 1); draw(); };
+    }
+    const add = document.querySelector("#s-add");
+    if (add) add.onclick = () => {
+      list.push(normalizeSupplier({ id: newId("s", [...list, ...data.suppliers].map((s) => s.id)), name: "" }));
+      draw();
+    };
+    document.querySelector("#s-save").onclick = async () => {
+      const clean = list.map(normalizeSupplier).filter((s) => s.name);
+      const gone = new Set(data.suppliers.map((s) => s.id).filter((id) => !clean.some((s) => s.id === id)));
+      // Убранный поставщик не должен висеть ссылкой в моделях.
+      for (const m of data.models) {
+        if (gone.has(m.fabric.supplier)) m.fabric.supplier = "";
+        for (const a of m.accessories) if (gone.has(a.supplier)) a.supplier = "";
+      }
+      const was = data.suppliers;
+      data.suppliers = clean;
+      say("сохраняю…");
+      try {
+        await save(data, "Поставщики");
+        drawSuppliers();
+        say("Сохранено", "saved");
+      } catch (err) {
+        data.suppliers = was;
+        say(err.message);
+      }
+    };
+  };
+  draw();
+}
+
+/** Короткая строка сверху после перехода: поле состояния карточки уже не на экране. */
+function toast(html) {
+  const p = document.createElement("p");
+  p.className = "src saved";
+  p.innerHTML = html;
+  view.prepend(p);
+}
+
+function say(html, cls = "") {
+  const node = document.querySelector("#state");
+  if (!node) return;
+  node.innerHTML = html;
+  node.className = `src ${cls}`;
+}
+
+function numOrNull(v) {
+  if (v === "" || v === null || v === undefined) return null;
+  const n = Number(String(v).replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+
+// Загрузка — в самом конце: помощники выше объявлены константами, и до
+// этой строки они ещё не существуют.
+try {
+  ({ data, orders } = await loadOrders());
+  route();
+} catch (err) {
+  fatal(`Не удалось загрузить данные: ${err.message}`);
+}
+</script>
+</body>
+</html>

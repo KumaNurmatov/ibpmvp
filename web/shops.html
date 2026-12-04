@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Цеха</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>🏭</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script src="./lib/theme.js"></script>
+<link rel="stylesheet" href="./styles.css">
+<style>
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 14px 0; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px 16px; box-shadow: var(--shadow); }
+  .tile b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: start; }
+  .col { background: var(--drop); border-radius: var(--r-md); padding: 10px; min-height: 120px; }
+  .col.over { outline: 2px solid var(--brand); }
+  .col h3 { margin: 2px 4px 10px; font-size: 14px; display: flex; justify-content: space-between; }
+  .k { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px; margin-bottom: 8px; }
+  .k[draggable="true"] { cursor: grab; }
+  .k .t { overflow-wrap: anywhere; font-size: 13.5px; margin: 4px 0; }
+  .k select, .k input { width: 100%; margin-top: 8px; }
+  .k progress { width: 100%; height: 8px; accent-color: var(--ok); margin-top: 8px; }
+  .k .why { color: var(--warn); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Цеха</h1>
+  <div class="pills" id="shops"></div>
+  <div id="body"></div>
+  <p class="src" id="state" role="status"></p>
+</div>
+<script type="module">
+import { api, can } from "./lib/auth.js";
+import { dateRu, escapeHtml, fatal, loadOrders, mountShell, qty, workshopColor } from "./lib/shell.js";
+import { load, save } from "./lib/store.js";
+import { STEPS, ageDays, isDivided, loadOf, normalizeWork, ordersOfShop, shopPieces, stepOf, workOf } from "./lib/shops.js";
+
+mountShell("shops.html");
+const $ = (s) => document.querySelector(s);
+const editable = can("orders", "edit");
+let data = null, requests = null, shop = new URLSearchParams(location.search).get("name") || "", busy = false;
+
+async function change(id, patch) {
+  if (busy) return;
+  busy = true;
+  $("#state").textContent = "сохраняю…";
+  try {
+    data = await load();
+    const r = data.orders.find((o) => o.id === id);
+    if (!r) throw new Error("договора больше нет");
+    r.work = normalizeWork({ ...r.work, [shop]: { ...workOf(r, shop), ...patch } });
+    await save(data, `Цех ${shop}: договор ${r.contract_no || r.id}`);
+    $("#state").textContent = "Сохранено";
+  } catch (err) {
+    data = await load().catch(() => data);
+    $("#state").textContent = `Не сохранилось: ${err.message}`;
+  } finally { busy = false; draw(); }
+}
+
+const tile = (n, label, hint = "") => `<div class="tile"><b>${n}</b>${label}${hint ? `<div class="src">${hint}</div>` : ""}</div>`;
+
+function draw() {
+  $("#shops").innerHTML = data.workshops.map((w) => `<button class="pilltab" data-shop="${escapeHtml(w.name)}" aria-pressed="${w.name === shop}">${escapeHtml(w.name)}<i>${loadOf(data.orders, w.name).open}</i></button>`).join("");
+  for (const b of document.querySelectorAll("[data-shop]")) b.onclick = () => { shop = b.dataset.shop; history.replaceState(null, "", `?name=${encodeURIComponent(shop)}`); draw(); };
+  const l = loadOf(data.orders, shop), own = ordersOfShop(data.orders, shop);
+  const sup = data.supplies.filter((s) => s.workshop === shop && s.status !== "given").length;
+  const ask = requests?.filter((q) => q.workshop === shop).length;
+  const lost = data.orders.filter((o) => !o.workshops.length && !o.shipment.date && !o.status);
+  $("#body").innerHTML = `<div class="tiles" style="--chip:${escapeHtml(workshopColor(shop))}">
+      ${tile(l.open, "договоров в работе", l.unmarked ? `шаг не отмечен у ${l.unmarked}` : "")}
+      ${tile(qty(l.left), "штук осталось сшить", `из ${qty(l.pieces)}${l.unknown ? `, без количества договоров: ${l.unknown}` : ""}`)}
+      ${l.shared ? tile(qty(l.sharedPieces), "штук вместе с другими", `договоров: ${l.shared}, доля цеха неизвестна`) : ""}
+      ${tile(qty(l.sent), "штук отправлено за 90 дней", l.sentShared ? `и ${qty(l.sentShared)} вместе с другими` : "")}
+      ${can("supplies") ? tile(sup, "позиций фурнитуры ждёт") : ""}
+      ${requests ? tile(ask, "открытых заявок") : ""}</div>
+    ${lost.length && editable ? `<div class="flag warn" style="margin-bottom:14px">Без цеха открытых договоров: ${lost.length} (${lost.slice(0, 12).map((o) => escapeHtml(o.contract_no || o.id)).join(", ")}${lost.length > 12 ? "…" : ""}). Пока цех не указан в карточке, в загрузке их нет.</div>` : ""}
+    <div class="board">${STEPS.map(([k, name]) => {
+      let list = own.filter((o) => stepOf(o, shop) === k);
+      const all = list.length;
+      if (k === "sent") list = list.sort((a, b) => b.shipment.date.localeCompare(a.shipment.date)).slice(0, 8);
+      return `<section class="col" data-step="${k}"><h3><span>${name}</span><span class="src">${all}</span></h3>${list.map((o) => card(o, k)).join("")}</section>`;
+    }).join("")}</div>`;
+  bind();
+}
+
+function card(o, step) {
+  const w = workOf(o, shop), total = shopPieces(o, shop), age = ageDays(o), drag = editable && step !== "sent";
+  const others = o.workshops.filter((n) => n !== shop);
+  return `<article class="k" data-id="${escapeHtml(o.id)}" draggable="${drag}">
+    <a href="./order.html?id=${encodeURIComponent(o.id)}"><b>${escapeHtml(o.contract_no || o.id)}</b></a>${age !== null && step !== "sent" ? ` <span class="src">${age} дн. с заказа</span>` : ""}
+    <div class="t">${escapeHtml(o.item)}</div>
+    <div class="src">${step === "sent" ? `${dateRu(o.shipment.date)} · ${qty(o.shipment.qty)} из ${qty(total)} шт` : `${qty(total)} шт${w.ready !== null ? ` · готово ${qty(w.ready)}` : ""}`}</div>
+    ${others.length ? `<div class="src">${isDivided(o) ? `цвета: ${o.colors.filter((c) => c.shops?.includes(shop)).map((c) => escapeHtml(c.name)).join(", ") || "не отмечены"}` : "цвета между цехами не разделены"} · вместе: ${others.map(escapeHtml).join(", ")}</div>` : ""}
+    ${step !== "sent" && w.ready !== null && total ? `<progress max="${total}" value="${Math.min(w.ready, total)}" aria-label="Готово ${w.ready} из ${total}"></progress>` : ""}
+    ${step !== "sent" && w.ready !== null && total && w.ready > total ? `<div class="why">готово больше, чем заказано, на ${qty(w.ready - total)}</div>` : ""}
+    ${w.note && !drag ? `<div class="t">${escapeHtml(w.note)}</div>` : ""}
+    ${drag ? `<select data-k="stage" aria-label="Шаг">${STEPS.filter(([k]) => k !== "sent").map(([k, n]) => `<option value="${k}"${k === w.stage ? " selected" : ""}>${n}</option>`).join("")}</select>
+      <input data-k="ready" inputmode="numeric" placeholder="Готово, шт" aria-label="Готово, шт" value="${w.ready ?? ""}">
+      <input data-k="note" maxlength="300" placeholder="Что мешает, заметка" aria-label="Заметка" value="${escapeHtml(w.note)}">` : ""}</article>`;
+}
+
+function bind() {
+  for (const el of document.querySelectorAll(".k [data-k]")) {
+    el.onchange = () => {
+      const v = el.value.trim();
+      if (el.dataset.k === "ready" && v && !/^\d+$/.test(v.replace(/\s/g, ""))) { $("#state").textContent = "Готово — целое число штук."; return; }
+      change(el.closest(".k").dataset.id, { [el.dataset.k]: el.dataset.k === "ready" ? (v ? Number(v.replace(/\s/g, "")) : null) : v });
+    };
+  }
+  for (const k of document.querySelectorAll('.k[draggable="true"]')) k.ondragstart = (e) => { e.dataTransfer.setData("text/plain", k.dataset.id); e.dataTransfer.effectAllowed = "move"; };
+  if (!editable) return;
+  for (const c of document.querySelectorAll('.col:not([data-step="sent"])')) {
+    c.ondragover = (e) => { e.preventDefault(); c.classList.add("over"); };
+    c.ondragleave = () => c.classList.remove("over");
+    c.ondrop = (e) => { e.preventDefault(); c.classList.remove("over"); const id = e.dataTransfer.getData("text/plain"); if (data.orders.some((o) => o.id === id)) change(id, { stage: c.dataset.step }); };
+  }
+}
+
+try {
+  ({ data } = await loadOrders());
+  if (!data.workshops.some((w) => w.name === shop)) shop = data.workshops[0]?.name || "";
+  if (can("requests")) requests = await api("/rest/v1/requests?status=in.(new,question,accepted,bought)&select=id,workshop&limit=1000").catch(() => null);
+  draw();
+} catch (err) { fatal(`Не удалось загрузить: ${err.message}`); }
+</script>
+</body>
+</html>
