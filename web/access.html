@@ -33,6 +33,17 @@
     <p class="src" style="margin:8px 0 0">Ссылка на одного человека, действует 7 дней. Показывается один раз.</p>
     <div id="invites"></div>
   </div>
+  <h2>Вход по логину и паролю</h2>
+  <div class="card">
+    <p class="src" style="margin:0 0 10px">Для тех, у кого нет Gmail или кто не хочет входить через Google. Почта не нужна: человек входит
+      на обычной странице входа логином и паролем, а разделы вы открываете ему в «Людях».</p>
+    <form class="row-line" id="staff-new" onsubmit="return false">
+      <input id="st-name" placeholder="Имя, например Айгерим" aria-label="Имя" maxlength="80" required style="width:auto;flex:1 1 160px">
+      <input id="st-login" placeholder="Логин, например aigerim" aria-label="Логин" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,29}" title="От 3 до 30 латинских букв и цифр" autocapitalize="none" autocomplete="off" required style="width:auto;flex:1 1 150px">
+      <input id="st-pass" type="password" placeholder="Пароль, от 8 знаков" aria-label="Пароль" minlength="8" maxlength="72" autocomplete="new-password" required style="width:auto;flex:1 1 150px">
+      <button class="primary">Создать логин</button></form>
+    <p class="src" id="staff-state" role="status" style="margin:8px 0 0"></p>
+  </div>
   <h2>Люди</h2>
   <div class="people" id="people"></div>
   <h2>Логины цехов</h2>
@@ -78,14 +89,18 @@ async function people() {
     const self = p.user_id === whoami().id;
     const level = (s) => grants.find((g) => g.user_id === p.user_id && g.section === s)?.level || "";
     return `<div class="card person ${p.active ? "" : "off"}" data-id="${escapeHtml(p.user_id)}">
-      <b>${escapeHtml(p.name || p.email)}</b><div class="src">${escapeHtml(p.email)}${self ? " · это вы" : ""}</div>
+      <b>${escapeHtml(p.name || p.email)}</b><div class="src">${loginOnly(p.email)
+        ? `логин: ${escapeHtml(loginOnly(p.email))}` : escapeHtml(p.email)}${self ? " · это вы" : ""}</div>
       <label class="chk"><input type="checkbox" data-k="admin" ${p.is_admin ? "checked" : ""} ${self ? "disabled" : ""}> администратор: видит и правит всё</label>
       <p class="src full">Полный доступ: все разделы на правку, деньги и «Доступы».${self ? " Снять его с себя нельзя, чтобы сайт не остался без администратора." : ""}</p>
       <div class="rights">${SECTIONS.map(([k, name]) => `<span>${name}</span><select data-s="${k}" aria-label="${name}">
         ${[["", "нет"], ["view", "просмотр"], ["edit", "правка"]].map(([v, t]) => `<option value="${v}"${level(k) === v ? " selected" : ""}>${t}</option>`).join("")}</select>`).join("")}</div>
       <label class="chk by-hand"><input type="checkbox" data-k="money" ${p.can_money ? "checked" : ""}> видит деньги</label>
       <label class="chk"><input type="checkbox" data-k="active" ${p.active ? "checked" : ""} ${self ? "disabled" : ""}> доступ включён</label>
-      <div class="row-line ${self ? "hide" : ""}" style="margin-top:10px"><button type="button" data-save>Сохранить</button><span class="src"></span></div></div>`;
+      <div class="row-line ${self ? "hide" : ""}" style="margin-top:10px"><button type="button" data-save>Сохранить</button>${
+        loginOnly(p.email) && !p.is_admin ? '<button type="button" data-pass>Новый пароль</button>' : ""}<span class="src"></span></div>
+      <form class="row-line hide" data-passform style="margin-top:8px"><input type="password" minlength="8" maxlength="72" required placeholder="Новый пароль"
+        aria-label="Новый пароль" autocomplete="new-password" style="width:auto;flex:1 1 150px"><button class="primary">Сменить</button></form></div>`;
   }).join("");
   for (const card of document.querySelectorAll(".person")) {
     const on = (k) => card.querySelector(`[data-k="${k}"]`).checked;
@@ -96,6 +111,19 @@ async function people() {
     };
     rights();
     card.querySelector('[data-k="admin"]').onchange = rights;
+    const passBtn = card.querySelector("[data-pass]"), passForm = card.querySelector("[data-passform]");
+    if (passBtn) passBtn.onclick = () => { passForm.classList.toggle("hide"); passForm.querySelector("input").focus(); };
+    passForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const state = card.querySelector(".row-line .src");
+      state.textContent = "меняю пароль…";
+      try {
+        await workshopAccount({ action: "password", person: card.dataset.id, password: passForm.querySelector("input").value });
+        passForm.reset();
+        passForm.classList.add("hide");
+        state.textContent = "пароль сменён";
+      } catch (err) { state.textContent = err.message; }
+    };
     card.querySelector("[data-save]").onclick = async () => {
       const state = card.querySelector(".row-line .src");
       state.textContent = "сохраняю…";
@@ -108,6 +136,24 @@ async function people() {
     };
   }
 }
+
+/** Вход по логину: служебный адрес без почты — показываем только логин. */
+function loginOnly(email) {
+  const m = /^([^@]+)@ceh\.invalid$/i.exec(String(email || ""));
+  return m ? m[1] : "";
+}
+
+$("#staff-new").onsubmit = async (e) => {
+  e.preventDefault();
+  $("#staff-state").textContent = "создаю…";
+  try {
+    const login = $("#st-login").value.trim().toLowerCase();
+    await workshopAccount({ action: "create_staff", name: $("#st-name").value.trim(), login, password: $("#st-pass").value });
+    $("#staff-new").reset();
+    await people();
+    $("#staff-state").textContent = `логин ${login} создан — откройте ему разделы в карточке ниже и нажмите «Сохранить»`;
+  } catch (err) { $("#staff-state").textContent = err.message; }
+};
 
 // ── логины цехов ──
 async function shops() {
