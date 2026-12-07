@@ -118,4 +118,11 @@ describe("модели", () => {
     assert.equal(back.orders[0].material, "лён 100%");
     assert.equal(orderFromRecord(back.orders[0]).get("sizes"), "42–60");
   });
+
+  it("размеры заказа собираются из размеров цветов", async () => {
+    const { orderSizes } = await import("../lib/colors.js");
+    assert.equal(orderSizes([{ name: "белый", sizes: "38–60" }, { name: "черный", sizes: "38–60" }]), "38–60");
+    assert.equal(orderSizes([{ name: "белый", sizes: "46–56, 62" }, { name: "черный", sizes: "42–62" }]), "42–62");
+    assert.equal(orderSizes([{ name: "белый" }], "40–52"), "40–52");
+  });
 });

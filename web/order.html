@@ -93,7 +93,7 @@
 
 <script type="module">
 import { money } from "./lib/ledger.js";
-import { colorList } from "./lib/colors.js";
+import { colorList, orderSizes } from "./lib/colors.js";
 import { docsOf } from "./lib/documents.js";
 import { hasFabric } from "./lib/fabric.js";
 import { accessoryRows, fabricText, hasAccessories, modelOf, orderQty, supplierName } from "./lib/models.js";
@@ -180,7 +180,7 @@ function render(o, ride) {
           <th>Цена пошива</th><td>${money(price)}</td></tr>
       <tr><th>ТН ВЭД</th><td>${escapeHtml(o.get("tnved") || "—")}</td>
           <th>Артикул</th><td>${escapeHtml(o.get("item_article") || "—")}</td></tr>
-      <tr><th>Размеры</th><td>${escapeHtml(o.get("sizes") || "—")}</td>
+      <tr><th>Размеры</th><td>${escapeHtml(orderSizes(o.colors, o.get("sizes")) || "—")}</td>
           <th>Состав</th><td>${escapeHtml(o.get("material") || "—")}</td></tr>
       <tr><th>Цех</th><td colspan="3">${o.workshops.length
             ? `<span class="chips">${workshopChips(o)}</span>` : "—"}</td></tr>

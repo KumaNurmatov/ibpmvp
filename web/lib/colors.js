@@ -61,6 +61,18 @@ export function normalizeColors(list) {
 }
 
 /**
+ * Какие размеры шьются по заказу — из размеров цветов: один ряд на все
+ * цвета пишется как есть, разные ряды — общим диапазоном «38–60».
+ * Отдельно это не правится: меняются размеры у цветов.
+ */
+export function orderSizes(colors, fallback = "") {
+  const rows = [...new Set(normalizeColors(colors).map((c) => c.sizes).filter(Boolean))];
+  if (rows.length === 1) return rows[0];
+  const nums = rows.flatMap((s) => (s.match(/\d{2}/g) || []).map(Number));
+  return nums.length ? `${Math.min(...nums)}–${Math.max(...nums)}` : String(fallback || "");
+}
+
+/**
  * Список цветов в карточке заказа: столбиком, кружок своего цвета и
  * название. Оттенок не задан — берётся по названию. Когда оттенков больше
  * четырёх, список ложится в две колонки: девять строк иначе вытянули бы
