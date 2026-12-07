@@ -110,4 +110,12 @@ describe("модели", () => {
     assert.equal(back.models[0].accessories.length, 2);
     assert.equal(back.suppliers[0].container, "А-12");
   });
+
+  it("размеры и состав заказа переживают загрузку и сохранение", () => {
+    const data = prepare({ orders: [{ id: "1313", sizes: "42–60", material: "лён 100%" }] });
+    const back = prepare(join(split(data)));
+    assert.equal(back.orders[0].sizes, "42–60");
+    assert.equal(back.orders[0].material, "лён 100%");
+    assert.equal(orderFromRecord(back.orders[0]).get("sizes"), "42–60");
+  });
 });
