@@ -110,4 +110,19 @@ describe("модели", () => {
     assert.equal(back.models[0].accessories.length, 2);
     assert.equal(back.suppliers[0].container, "А-12");
   });
+
+  it("размеры и состав заказа переживают загрузку и сохранение", () => {
+    const data = prepare({ orders: [{ id: "1313", sizes: "42–60", material: "лён 100%" }] });
+    const back = prepare(join(split(data)));
+    assert.equal(back.orders[0].sizes, "42–60");
+    assert.equal(back.orders[0].material, "лён 100%");
+    assert.equal(orderFromRecord(back.orders[0]).get("sizes"), "42–60");
+  });
+
+  it("размеры заказа собираются из размеров цветов", async () => {
+    const { orderSizes } = await import("../lib/colors.js");
+    assert.equal(orderSizes([{ name: "белый", sizes: "38–60" }, { name: "черный", sizes: "38–60" }]), "38–60");
+    assert.equal(orderSizes([{ name: "белый", sizes: "46–56, 62" }, { name: "черный", sizes: "42–62" }]), "42–62");
+    assert.equal(orderSizes([{ name: "белый" }], "40–52"), "40–52");
+  });
 });

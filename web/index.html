@@ -109,8 +109,10 @@ function drawFlow(orders) {
 
 function drawTiles(orders) {
   const open = orders.filter((o) => stageOf(o) !== "closed");
-  const debt = orders.reduce((s, o) => s + (o.computed.remainder || 0), 0);
-  const units = orders.reduce((s, o) => s + (o.computed.remainder_units || 0), 0);
+  // Закрытый договор в остаток не входит: у него недоплата — ровно непринятое,
+  // перечислять по нему больше нечего, хотя расчётный остаток и не ноль.
+  const debt = open.reduce((s, o) => s + (o.computed.remainder || 0), 0);
+  const units = open.reduce((s, o) => s + (o.computed.remainder_units || 0), 0);
   const shipped = orders.reduce((s, o) => s + (o.computed.shipment_sum || 0), 0);
   const paid = orders.reduce((s, o) => s + (o.computed.paid || 0), 0);
   // Приёмка: сколько недоплаты уже объяснено непринятым товаром.
