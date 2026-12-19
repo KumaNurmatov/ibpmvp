@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Остаток к перечислению</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>📊</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<script src="./lib/theme.js"></script>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="page-head">
+    <div class="grow">
+      <h1>Остаток к перечислению</h1>
+      <p class="sub" id="updated">Загружаю…</p>
+    </div>
+    <a class="btn" href="./index.html">← Дашборд</a>
+  </div>
+  <div class="debt-tree open"><div class="debt-inner" id="debt-list"></div></div>
+</div>
+
+<script type="module">
+import { money } from "./lib/ledger.js";
+import { stage, stageOf } from "./lib/stages.js";
+import { photoImg } from "./lib/photo.js";
+import { escapeHtml, fatal, loadOrders, mountShell, showUpdated } from "./lib/shell.js";
+
+mountShell("debt.html");
+
+try {
+  const { data, orders } = await loadOrders();
+  showUpdated(document.querySelector("#updated"), data);
+  drawDebt(orders);
+} catch (err) {
+  fatal(`Не удалось загрузить данные: ${err.message}`);
+}
+
+/**
+ * Из чего складывается остаток: карточка на каждый незакрытый договор с долгом —
+ * фото, сумма, стадия и коротко заметка. Ниже то, что из долга вычитается
+ * (переплата, предоплата отменённого заказа). Знак — словами и цветом.
+ */
+function drawDebt(orders) {
+  const live = orders.filter((o) => stageOf(o) !== "closed");
+  const rows = live
+    .filter((o) => o.computed.remainder !== null && Math.abs(o.computed.remainder) > 0.5)
+    .map((o) => ({ o, sum: o.computed.remainder }));
+  const plus = rows.filter((r) => r.sum > 0).sort((a, b) => b.sum - a.sum);
+  const minus = rows.filter((r) => r.sum < 0).sort((a, b) => a.sum - b.sum);
+  const total = (list) => list.reduce((s, r) => s + r.sum, 0);
+  const grand = live.reduce((s, o) => s + (o.computed.remainder || 0), 0);
+  const short = (t) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > 160 ? `${t.slice(0, 157)}…` : t; };
+  let i = 0;
+  const card = ({ o, sum }) => `<a class="dcard ${sum < 0 ? "minus" : ""}" style="--i:${i++}"
+      href="./order.html?id=${encodeURIComponent(o.key)}">
+      <div class="ph">${photoImg(o)}</div>
+      <div class="body">
+        <div class="top"><b class="c">${escapeHtml(o.contract_no || o.key)}</b>
+          <b class="sum">${sum < 0 ? "− " : ""}${money(Math.abs(sum))}</b></div>
+        <div class="what">${escapeHtml(o.get("item") || "")}</div>
+        <div class="st">${escapeHtml(stage(stageOf(o)).name)}</div>
+        ${o.note ? `<div class="note">${escapeHtml(short(o.note))}</div>` : ""}
+      </div></a>`;
+  const group = (title, list, cls) => list.length ? `<div class="grp ${cls}">
+      <div class="g-head"><span>${title}</span><b>${cls === "minus" ? "− " : ""}${money(Math.abs(total(list)))}</b></div>
+      <div class="dgrid">${list.map(card).join("")}</div></div>` : "";
+  document.querySelector("#debt-list").innerHTML =
+    group(`Должны по договорам · ${plus.length}`, plus, "plus") +
+    group(`Вычитаем из долга · ${minus.length}`, minus, "minus") +
+    `<div class="g-total"><span>Итого к перечислению</span><b>${money(grand)}</b></div>`;
+}
+</script>
+</body>
+</html>
