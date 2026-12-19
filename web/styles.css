@@ -757,3 +757,5 @@ figure.chart .lede { font-size: 13px; color: var(--muted); margin-bottom: 12px; 
   .dlist li { grid-template-columns: minmax(0, 1fr) auto; }
   .dlist .kind { grid-column: 1 / -1; margin-bottom: -4px; }
 }
+/* Груз на СВХ — отдельный блок, помечен полосой слева. */
+.debt-tree .grp.svh { border-left: 4px solid var(--warn); }
