@@ -242,23 +242,20 @@ details.shutter { margin-top: 0; }
 }
 .tile.hero::before { background: linear-gradient(90deg, var(--brand), var(--brand-deep)); height: 4px; }
 
-/* Плитка-разворот: нажимается, под ней открывается ветка с договорами. */
-button.tile { font: inherit; color: inherit; text-align: left; cursor: pointer; width: 100%; }
-button.tile:hover { border-color: var(--axis); }
-button.tile:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* Плитка-ссылка: целиком ведёт на свою страницу. */
+a.tile.link { display: flex; color: inherit; text-decoration: none; cursor: pointer; }
+a.tile.link:hover { border-color: var(--axis); transform: translateY(-2px); }
+a.tile.link { transition: transform .2s ease, border-color .2s ease; }
+a.tile.link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .tile .chev {
-  display: inline-block; width: 7px; height: 7px; margin-left: 8px; vertical-align: 2px;
+  display: inline-block; width: 7px; height: 7px; margin-left: 8px; vertical-align: 1px;
   border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
-  transform: rotate(-45deg); transition: transform .3s ease;
+  transform: rotate(-45deg); transition: transform .2s ease;
 }
-.tile[aria-expanded="true"] .chev { transform: rotate(45deg); }
-.debt-tree {
-  display: grid; grid-template-rows: 0fr; opacity: 0;
-  transition: grid-template-rows .35s ease, opacity .3s ease, margin .35s ease; margin-bottom: 0;
-}
-.debt-tree.open { grid-template-rows: 1fr; opacity: 1; margin-bottom: 12px; }
-.debt-inner { overflow: hidden; min-height: 0; }
+a.tile.link:hover .chev { transform: translateX(3px) rotate(-45deg); }
+.debt-inner { min-height: 0; }
 .debt-tree .grp, .debt-tree .g-total {
+  animation: debt-in .35s ease both;
   background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg);
   box-shadow: var(--shadow); padding: 12px 16px; margin-top: 10px;
 }
@@ -267,28 +264,35 @@ button.tile:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px
 .debt-tree .g-head b, .debt-tree .g-total b { font-variant-numeric: tabular-nums; }
 .debt-tree .g-total span { font-weight: 600; }
 .debt-tree .g-total b { font-size: 18px; }
-/* Ветка как в меню «Модели»: общая линия слева и веточка к каждой строке. */
-.debt-tree .branch { display: grid; gap: 2px; margin: 8px 0 0 6px; padding-left: 14px; border-left: 1px solid var(--line); }
-.debt-tree .row {
-  position: relative; display: grid; grid-template-columns: 90px 1fr auto; gap: 10px; align-items: center;
-  padding: 7px 10px; border-radius: var(--r-md); color: inherit; text-decoration: none;
+/* Карточки договоров: фото слева, сумма, стадия и коротко заметка. */
+.debt-tree .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; margin-top: 10px; }
+.debt-tree .dcard {
+  display: grid; grid-template-columns: 74px 1fr; gap: 12px; padding: 10px; color: inherit; text-decoration: none;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--card);
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+  animation: debt-in .35s ease both; animation-delay: calc(var(--i) * 30ms);
 }
-.debt-tree .row::before { content: ""; position: absolute; left: -14px; top: 50%; width: 10px; border-top: 1px solid var(--line); }
-.debt-tree .row:hover { background: color-mix(in srgb, var(--brand) 8%, transparent); }
-.debt-tree .row .c { font-weight: 600; }
-.debt-tree .row .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
-.debt-tree .row .what small { margin-left: 8px; color: var(--faint); font-size: 12px; }
-.debt-tree .row b { font-variant-numeric: tabular-nums; color: var(--bad); }
-.debt-tree .row.minus b, .debt-tree .minus .g-head b { color: var(--ok); }
-.debt-tree.open .row { animation: debt-in .35s ease both; animation-delay: calc(var(--i) * 25ms); }
+.debt-tree .dcard:hover { transform: translateY(-2px); border-color: var(--axis); box-shadow: var(--shadow); }
+.debt-tree .dcard .ph { width: 74px; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: var(--line); }
+.debt-tree .dcard .ph img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.debt-tree .dcard .ph img.own { object-fit: cover; object-position: center 10%; }
+.debt-tree .dcard .body { min-width: 0; display: grid; gap: 3px; align-content: start; }
+.debt-tree .dcard .top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.debt-tree .dcard .sum { font-variant-numeric: tabular-nums; color: var(--bad); white-space: nowrap; }
+.debt-tree .dcard.minus .sum, .debt-tree .minus .g-head b { color: var(--ok); }
+.debt-tree .dcard .what { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.debt-tree .dcard .st { font-size: 12px; color: var(--faint); }
+.debt-tree .dcard .note {
+  font-size: 12px; color: var(--muted); line-height: 1.35; margin-top: 2px;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
 @keyframes debt-in { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .debt-tree, .tile .chev { transition: none; }
-  .debt-tree.open .row { animation: none; }
+  a.tile.link, .tile .chev { transition: none; }
+  .debt-tree .dcard, .debt-tree .grp, .debt-tree .g-total { animation: none; transition: none; }
 }
 @media (max-width: 640px) {
-  .debt-tree .row { grid-template-columns: 70px 1fr auto; }
-  .debt-tree .row .what small { display: none; }
+  .debt-tree .dgrid { grid-template-columns: 1fr; }
 }
 
 /* ── таблицы ───────────────────────────────────────────────────────── */

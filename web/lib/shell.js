@@ -45,10 +45,15 @@ const PAGES = [
  * страницы (.wrap) переезжает внутрь каркаса — сами страницы об этом не
  * знают и остаются обычной разметкой.
  */
+// Подстраницы раздела: в меню они веточкой под своим пунктом, доступ — как у него.
+const SUBPAGES = { "index.html": [["debt.html", "Остаток к перечислению"]] };
+const parentOf = (page) => Object.keys(SUBPAGES).find((p) => SUBPAGES[p].some(([h]) => h === page)) || page;
+
 export function mountShell(current) {
   const admin = canEdit();
   const open = PAGES.filter(([, , , allowed]) => allowed());
-  if (!open.some(([href]) => href === current)) {
+  const section = parentOf(current);
+  if (!open.some(([href]) => href === section)) {
     location.replace(`./${open[0]?.[0] || "login.html"}`);
     throw new Error("раздел закрыт");
   }
@@ -63,9 +68,11 @@ export function mountShell(current) {
       </a>
       <nav>
         ${open.map(([href, name, icon]) => `
-          <a href="./${href}"${href === current ? ' aria-current="page"' : ""}>
+          <a href="./${href}"${href === section ? ' aria-current="page"' : ""}>
             ${svgIcon(icon)}<span>${name}</span></a>${
-              href === "models.html" && current === href ? '<div class="sub-nav" id="nav-models"></div>' : ""}`).join("")}
+              href === "models.html" && current === href ? '<div class="sub-nav" id="nav-models"></div>' : ""}${
+              SUBPAGES[href] && section === href ? `<div class="sub-nav">${SUBPAGES[href].map(([h, n]) =>
+                `<a href="./${h}"${h === current ? ' aria-current="true"' : ""}><span>${n}</span></a>`).join("")}</div>` : ""}`).join("")}
       </nav>
       <div class="side-foot">
         ${admin ? '<a class="btn primary new" href="./admin.html?new=1">+ Новый заказ</a>' : ""}
