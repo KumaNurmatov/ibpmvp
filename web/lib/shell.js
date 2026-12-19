@@ -46,7 +46,7 @@ const PAGES = [
  * знают и остаются обычной разметкой.
  */
 // Подстраницы раздела: в меню они веточкой под своим пунктом, доступ — как у него.
-const SUBPAGES = { "index.html": [["debt.html", "Остаток к перечислению"]] };
+const SUBPAGES = { "index.html": [["index.html?view=debt", "Остаток к перечислению"]] };
 const parentOf = (page) => Object.keys(SUBPAGES).find((p) => SUBPAGES[p].some(([h]) => h === page)) || page;
 
 export function mountShell(current) {
@@ -72,7 +72,7 @@ export function mountShell(current) {
             ${svgIcon(icon)}<span>${name}</span></a>${
               href === "models.html" && current === href ? '<div class="sub-nav" id="nav-models"></div>' : ""}${
               SUBPAGES[href] && section === href ? `<div class="sub-nav">${SUBPAGES[href].map(([h, n]) =>
-                `<a href="./${h}"${h === current ? ' aria-current="true"' : ""}><span>${n}</span></a>`).join("")}</div>` : ""}`).join("")}
+                `<a href="./${h}"${location.search.includes("view=debt") && h.includes("view=debt") ? ' aria-current="true"' : ""}><span>${n}</span></a>`).join("")}</div>` : ""}`).join("")}
       </nav>
       <div class="side-foot">
         ${admin ? '<a class="btn primary new" href="./admin.html?new=1">+ Новый заказ</a>' : ""}

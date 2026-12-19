@@ -8,11 +8,21 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<script src="./lib/theme.js"></script>
+<script src="./lib/theme.js">
+
+</script>
 <link rel="stylesheet" href="./styles.css">
+<style>
+  #debt-view .crumbs { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+  #debt-view .crumbs .back { width: 32px; height: 32px; display: inline-grid; place-items: center; padding: 0; text-decoration: none; }
+  #debt-view .crumbs a { color: inherit; text-decoration: none; }
+  #debt-view .crumbs a:hover { text-decoration: underline; }
+  #debt-view .crumbs b { color: var(--ink); }
+</style>
 </head>
 <body>
 <div class="wrap">
+<div id="dash">
   <div class="page-head">
     <div class="grow">
       <h1>Заказы Айзада (Az)</h1>
@@ -52,11 +62,23 @@
   </details>
 </div>
 
+<div id="debt-view" hidden>
+  <nav class="crumbs" aria-label="Путь">
+    <a class="btn back" href="./index.html" aria-label="Назад">←</a>
+    <a href="./index.html">Дашборд</a><span aria-hidden="true">›</span>
+    <b>Остаток к перечислению</b>
+  </nav>
+  <h1>Остаток к перечислению</h1>
+  <div class="debt-tree"><div class="debt-inner" id="debt-list"></div></div>
+</div>
+</div>
+
 <script type="module">
 import { byMonth, groupedBars, lineChart, shortMoney } from "./lib/charts.js";
 import { money } from "./lib/ledger.js";
 import { funnel, stage, stageOf, tasks } from "./lib/stages.js";
 import { balanceScale, ring, sparkline } from "./lib/ui.js";
+import { photoImg } from "./lib/photo.js";
 import { dateRu, escapeHtml, fatal, loadOrders, mountShell, qty, showUpdated } from "./lib/shell.js";
 
 mountShell("index.html");
@@ -69,9 +91,42 @@ try {
     fatal("Заказов пока нет. Первый добавляется на странице «Карточки» кнопкой «Новый заказ».");
   }
   render(orders);
+  drawDebt(orders);
+  route();
+  window.addEventListener("popstate", route);
 } catch (err) {
   fatal(`Не удалось загрузить данные: ${err.message}`);
 }
+
+/** Подраздел дашборда открывается на месте, без перезагрузки — как модели. */
+function route() {
+  const debt = new URLSearchParams(location.search).get("view") === "debt";
+  document.querySelector("#dash").hidden = debt;
+  document.querySelector("#debt-view").hidden = !debt;
+  document.title = debt ? "Остаток к перечислению" : "Дашборд заказов";
+  for (const a of document.querySelectorAll(".side nav a")) {
+    const sub = a.closest(".sub-nav");
+    if (sub && a.getAttribute("href") === "./index.html?view=debt") {
+      if (debt) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+    }
+  }
+  // Анимация карточек заново при каждом входе.
+  if (debt) { const box = document.querySelector("#debt-view .debt-tree"); box.classList.remove("in"); void box.offsetWidth; box.classList.add("in"); }
+}
+
+function go(view) {
+  history.pushState(null, "", view ? `./index.html?view=${view}` : "./index.html");
+  route();
+  window.scrollTo(0, 0);
+}
+
+// Ссылки на подраздел — в меню, на плитке, в пути — меняют вид, а не страницу.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest('a[href="./index.html?view=debt"], a[href="./index.html"]');
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  go(a.getAttribute("href").includes("view=debt") ? "debt" : "");
+});
 
 function render(orders) {
   drawFlow(orders);
@@ -127,7 +182,7 @@ function drawTiles(orders) {
   tiles([
     { name: "Остаток к перечислению", value: `${shortMoney(debt)} ₽`,
       hint: `${money(debt)} · ${qty(Math.round(units))} шт по текущим ценам`,
-      cls: "hero", wide: true, href: "./debt.html",
+      cls: "hero", wide: true, href: "./index.html?view=debt",
       art: sparkline(trail, { tone: "var(--ok)", width: 210, height: 40 }) },
     // В узких плитках знак рубля не ставим: он единственный толкает цифру
     // на кольцо, а валюта и так названа в подписи.
@@ -271,6 +326,47 @@ function drawAttention(orders) {
         ${flags.map((f) => `<div class="flag ${f.level}">${escapeHtml(f.message)}</div>`).join("")}
       </div>`).join("")
     : '<div class="card src">Замечаний нет — все заказы сходятся.</div>';
+}
+
+/**
+ * Из чего складывается остаток: карточка на каждый незакрытый договор с долгом —
+ * фото, сумма, стадия и коротко заметка. Ниже то, что из долга вычитается
+ * (переплата, предоплата отменённого заказа). Знак — словами и цветом.
+ */
+function drawDebt(orders) {
+  const live = orders.filter((o) => stageOf(o) !== "closed");
+  const rows = live
+    .filter((o) => o.computed.remainder !== null && Math.abs(o.computed.remainder) > 0.5)
+    .map((o) => ({ o, sum: o.computed.remainder }));
+  const plus = rows.filter((r) => r.sum > 0).sort((a, b) => b.sum - a.sum);
+  const minus = rows.filter((r) => r.sum < 0).sort((a, b) => a.sum - b.sum);
+  const total = (list) => list.reduce((s, r) => s + r.sum, 0);
+  const grand = live.reduce((s, o) => s + (o.computed.remainder || 0), 0);
+  // В карточке только заметки по делу: строки про документы и источники
+  // (спецификация, скан, файлы, откуда взято) остаются в карточке заказа.
+  const DOCS = /(специф|источник|файл|документ|скан|\.pdf|\.xls|учёт|учет|реестр|ссылк|ТЗ\b|по договору \d|по спец|выписк|ТТН|п\/п|мешк|брутто|по акту|отправлено|Отгружено поставлено)/i;
+  const short = (t) => {
+    t = String(t || "").split(/(?<=[.!?])\s+|\n+/).filter((p) => p.trim() && !DOCS.test(p)).join(" ").replace(/\s+/g, " ").trim();
+    return t.length > 160 ? `${t.slice(0, 157)}…` : t;
+  };
+  let i = 0;
+  const card = ({ o, sum }) => `<a class="dcard ${sum < 0 ? "minus" : ""}" style="--i:${i++}"
+      href="./order.html?id=${encodeURIComponent(o.key)}">
+      <div class="ph">${photoImg(o)}</div>
+      <div class="body">
+        <div class="top"><b class="c">${escapeHtml(o.contract_no || o.key)}</b>
+          <b class="sum">${sum < 0 ? "− " : ""}${money(Math.abs(sum))}</b></div>
+        <div class="what">${escapeHtml(o.get("item") || "")}</div>
+        <div class="st">${escapeHtml(stage(stageOf(o)).name)}</div>
+        ${short(o.note) ? `<div class="note">${escapeHtml(short(o.note))}</div>` : ""}
+      </div></a>`;
+  const group = (title, list, cls) => list.length ? `<div class="grp ${cls}">
+      <div class="g-head"><span>${title}</span><b>${cls === "minus" ? "− " : ""}${money(Math.abs(total(list)))}</b></div>
+      <div class="dgrid">${list.map(card).join("")}</div></div>` : "";
+  document.querySelector("#debt-list").innerHTML =
+    group(`Должны по договорам · ${plus.length}`, plus, "plus") +
+    group(`Вычитаем из долга · ${minus.length}`, minus, "minus") +
+    `<div class="g-total"><span>Итого к перечислению</span><b>${money(grand)}</b></div>`;
 }
 </script>
 </body>
