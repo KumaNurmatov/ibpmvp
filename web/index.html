@@ -338,7 +338,14 @@ function drawDebt(orders) {
   const rows = live
     .filter((o) => o.computed.remainder !== null && Math.abs(o.computed.remainder) > 0.5)
     .map((o) => ({ o, sum: o.computed.remainder }));
-  const plus = rows.filter((r) => r.sum > 0).sort((a, b) => b.sum - a.sum);
+  const byDesc = (a, b) => b.sum - a.sum;
+  const svh = (o) => o.record?.svh === true;
+  const plus = rows.filter((r) => r.sum > 0);
+  // Группы — как их обсуждают с заказчиком: ждём постоплату, груз на СВХ,
+  // разбираемся с приёмкой. Вычеты — отдельно.
+  const unpaid = plus.filter((r) => !svh(r.o) && stageOf(r.o) === "shipped").sort(byDesc);
+  const onSvh = plus.filter((r) => svh(r.o)).sort(byDesc);
+  const accept = plus.filter((r) => !svh(r.o) && stageOf(r.o) !== "shipped").sort(byDesc);
   const minus = rows.filter((r) => r.sum < 0).sort((a, b) => a.sum - b.sum);
   const total = (list) => list.reduce((s, r) => s + r.sum, 0);
   const grand = live.reduce((s, o) => s + (o.computed.remainder || 0), 0);
@@ -357,14 +364,16 @@ function drawDebt(orders) {
         <div class="top"><b class="c">${escapeHtml(o.contract_no || o.key)}</b>
           <b class="sum">${sum < 0 ? "− " : ""}${money(Math.abs(sum))}</b></div>
         <div class="what">${escapeHtml(o.get("item") || "")}</div>
-        <div class="st">${escapeHtml(stage(stageOf(o)).name)}</div>
+        <div class="st">${escapeHtml(stage(stageOf(o)).name)}${svh(o) ? " · СВХ" : ""}</div>
         ${short(o.note) ? `<div class="note">${escapeHtml(short(o.note))}</div>` : ""}
       </div></a>`;
   const group = (title, list, cls) => list.length ? `<div class="grp ${cls}">
       <div class="g-head"><span>${title}</span><b>${cls === "minus" ? "− " : ""}${money(Math.abs(total(list)))}</b></div>
       <div class="dgrid">${list.map(card).join("")}</div></div>` : "";
   document.querySelector("#debt-list").innerHTML =
-    group(`Должны по договорам · ${plus.length}`, plus, "plus") +
+    group(`Нет постоплаты · ${unpaid.length}`, unpaid, "plus") +
+    group(`На СВХ · ${onSvh.length}`, onSvh, "plus svh") +
+    group(`Приёмка и сверка · ${accept.length}`, accept, "plus") +
     group(`Вычитаем из долга · ${minus.length}`, minus, "minus") +
     `<div class="g-total"><span>Итого к перечислению</span><b>${money(grand)}</b></div>`;
 }
