@@ -2,6 +2,7 @@
 import { orderFromRecord } from "./ledger.js";
 import { anyAccess, api, can, loadMe, signOut, whoami } from "./auth.js";
 import { canEdit, load } from "./store.js";
+import { startMotion } from "./motion.js";
 import { stage, stageOf } from "./stages.js";
 
 // Иконки рисуются здесь, а не грузятся шрифтом: одна зависимость меньше,
@@ -82,6 +83,7 @@ export function mountShell(current) {
   app.querySelector(".main").append(wrap);
 
   app.querySelector("#sign-out").onclick = () => signOut();
+  startMotion(app.querySelector(".main"));
   if (can("requests")) countRequests(app);
   const button = app.querySelector("#theme");
   const paint = () => {
