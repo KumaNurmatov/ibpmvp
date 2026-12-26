@@ -88,7 +88,7 @@ function moneyAtStake(order, key) {
   // За остановленным заказом стоят уже перечисленные деньги: их придётся
   // вернуть или зачесть в другой заказ.
   if (key === "stopped") return c.paid || 0;
-  return c.remainder || 0;
+  return c.due || 0;
 }
 
 function expectedPrepay(order) {
@@ -168,10 +168,11 @@ function taskFor(order, key, today) {
     return {
       ...base,
       level: "error",
-      amount: c.remainder || 0,
+      amount: c.due || 0,
       title: "Постоплаты не было",
       detail: `Отгружено на ${money(c.shipment_sum)}, пришло ${money(c.paid)}. ` +
-        `Не хватает ${money(c.remainder)}${c.remainder_units != null ? ` (≈ ${c.remainder_units} шт)` : ""}.`,
+        `К оплате ${money(c.due)}${c.due_units != null ? ` (≈ ${c.due_units} шт)` : ""}` +
+        `${c.due !== c.remainder ? ", непринятое вычтено" : ""}.`,
     };
   }
 

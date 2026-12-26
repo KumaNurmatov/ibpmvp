@@ -164,10 +164,11 @@ function drawFlow(orders) {
 
 function drawTiles(orders) {
   const open = orders.filter((o) => stageOf(o) !== "closed");
-  // Закрытый договор в остаток не входит: у него недоплата — ровно непринятое,
+  // Непринятое из остатка вычтено (due). Закрытый договор в остаток не входит:
+  // у него недоплата — ровно непринятое,
   // перечислять по нему больше нечего, хотя расчётный остаток и не ноль.
-  const debt = open.reduce((s, o) => s + (o.computed.remainder || 0), 0);
-  const units = open.reduce((s, o) => s + (o.computed.remainder_units || 0), 0);
+  const debt = open.reduce((s, o) => s + (o.computed.due || 0), 0);
+  const units = open.reduce((s, o) => s + (o.computed.due_units || 0), 0);
   const shipped = orders.reduce((s, o) => s + (o.computed.shipment_sum || 0), 0);
   const paid = orders.reduce((s, o) => s + (o.computed.paid || 0), 0);
   // Приёмка: сколько недоплаты уже объяснено непринятым товаром.
@@ -279,8 +280,8 @@ function drawCharts(orders) {
 
 function drawTop(orders) {
   const rows = orders
-    .filter((o) => (o.computed.remainder || 0) > 0.5)
-    .sort((a, b) => b.computed.remainder - a.computed.remainder)
+    .filter((o) => (o.computed.due || 0) > 0.5)
+    .sort((a, b) => b.computed.due - a.computed.due)
     .slice(0, 10);
 
   document.querySelector("#top").innerHTML = rows.length
@@ -292,8 +293,8 @@ function drawTop(orders) {
         <td>${escapeHtml(o.get("item") || "—")}</td>
         <td>${dateRu(o.get("shipment_date"))}</td>
         <td><span class="pill ${stage(stageOf(o)).cls}">${stage(stageOf(o)).name}</span></td>
-        <td class="num"><b>${money(o.computed.remainder)}</b></td>
-        <td class="num">${qty(o.computed.remainder_units)}</td></tr>`).join("")
+        <td class="num"><b>${money(o.computed.due)}</b></td>
+        <td class="num">${qty(o.computed.due_units)}</td></tr>`).join("")
     : '<tr><td class="src">Долгов нет.</td></tr>';
 }
 
@@ -336,8 +337,8 @@ function drawAttention(orders) {
 function drawDebt(orders) {
   const live = orders.filter((o) => stageOf(o) !== "closed");
   const rows = live
-    .filter((o) => o.computed.remainder !== null && Math.abs(o.computed.remainder) > 0.5)
-    .map((o) => ({ o, sum: o.computed.remainder }));
+    .filter((o) => o.computed.due !== null && Math.abs(o.computed.due) > 0.5)
+    .map((o) => ({ o, sum: o.computed.due }));
   const byDesc = (a, b) => b.sum - a.sum;
   const svh = (o) => o.record?.svh === true;
   const plus = rows.filter((r) => r.sum > 0);
@@ -348,7 +349,7 @@ function drawDebt(orders) {
   const accept = plus.filter((r) => !svh(r.o) && stageOf(r.o) !== "shipped").sort(byDesc);
   const minus = rows.filter((r) => r.sum < 0).sort((a, b) => a.sum - b.sum);
   const total = (list) => list.reduce((s, r) => s + r.sum, 0);
-  const grand = live.reduce((s, o) => s + (o.computed.remainder || 0), 0);
+  const grand = live.reduce((s, o) => s + (o.computed.due || 0), 0);
   // В карточке только заметки по делу: строки про документы и источники
   // (спецификация, скан, файлы, откуда взято) остаются в карточке заказа.
   const DOCS = /(специф|источник|файл|документ|скан|\.pdf|\.xls|учёт|учет|реестр|ссылк|ТЗ\b|по договору \d|по спец|выписк|ТТН|п\/п|мешк|брутто|по акту|отправлено|Отгружено поставлено)/i;

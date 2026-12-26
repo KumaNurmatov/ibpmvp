@@ -70,7 +70,7 @@ const COLUMNS = [
   ["date", "Отправка", (o) => dateRu(o.get("shipment_date"))],
   ["ship_sum", "Сумма отгрузки", (o) => money(o.computed.shipment_sum), "num"],
   ["paid", "Оплачено", (o) => money(o.computed.paid), "num"],
-  ["remainder", "Остаток", (o) => `<b>${money(o.computed.remainder)}</b>`, "num"],
+  ["remainder", "Остаток", (o) => `<b>${money(o.computed.due)}</b>`, "num"],
   ["status", "Стадия", (o) => `<span class="pill ${status(o).cls}">${status(o).name}</span>`],
 ];
 
@@ -84,7 +84,7 @@ const VALUE = {
   date: (o) => o.get("shipment_date") || "",
   ship_sum: (o) => o.computed.shipment_sum ?? -1,
   paid: (o) => o.computed.paid ?? -1,
-  remainder: (o) => o.computed.remainder ?? -1,
+  remainder: (o) => o.computed.due ?? -1,
   status: (o) => status(o).name,
 };
 
@@ -170,7 +170,7 @@ function filtered() {
 
 function draw() {
   const rows = filtered();
-  const debt = rows.reduce((s, o) => s + (o.computed.remainder || 0), 0);
+  const debt = rows.reduce((s, o) => s + (o.computed.due || 0), 0);
   document.querySelector("#count").textContent =
     `${rows.length} из ${all.length}${document.body.classList.contains("no-money") ? "" : ` · остаток ${money(debt)}`}`;
 
@@ -218,7 +218,7 @@ function drawCards(rows) {
           <div class="meta">
             <span>отправка ${dateRu(o.get("shipment_date"))}</span>
             <span>${acceptedShort(o)}</span>
-            <span class="m"${(c.remainder || 0) > 0.5 ? ' style="color:var(--bad)"' : ""}>остаток ${money(c.remainder)}</span>
+            <span class="m"${(c.due || 0) > 0.5 ? ' style="color:var(--bad)"' : ""}>остаток ${money(c.due)}</span>
           </div>
           <div class="prog m"><span>Оплачено${shipped ? "" : " от заказа"}</span>
             <b>${money(c.paid)} · ${(done * 100).toFixed(0)}%</b></div>
@@ -335,7 +335,7 @@ const EXPORT = [
   ["Отправка", (o) => o.get("shipment_date"), "date"],
   ["Сумма отгрузки", (o) => o.computed.shipment_sum, "money"],
   ["Оплачено", (o) => o.computed.paid, "money"],
-  ["Остаток", (o) => o.computed.remainder, "money"],
+  ["Остаток", (o) => o.computed.due, "money"],
   ["Стадия", (o) => status(o).name, "text"],
   ["Цеха", (o) => o.workshops.join(", "), "text"],
 ];

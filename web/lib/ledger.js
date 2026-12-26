@@ -361,6 +361,13 @@ function acceptance(order, c, price, shipped) {
   c.unexplained = c.remainder !== null && c.rejected_sum !== null
     ? round(c.remainder - c.rejected_sum) : null;
   c.settled = c.unexplained !== null && Math.abs(c.unexplained) <= MONEY_EPS;
+
+  // Сколько заказчик ещё должен перечислить: остаток без непринятого — за брак
+  // и недостачу платить не будут. Если заплачено больше, чем за принятое,
+  // приёмка спорит с деньгами, и вычитать её нельзя: остаётся весь остаток.
+  c.due = c.settled ? 0
+    : (c.unexplained !== null && c.unexplained > 0 ? c.unexplained : c.remainder);
+  c.due_units = c.due !== null && price ? round(c.due / price, 1) : null;
 }
 
 function checkAcceptance(order, c) {

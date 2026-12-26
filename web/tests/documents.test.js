@@ -22,8 +22,13 @@ describe("вид документа", () => {
     assert.equal(guessKind("Заказы Айзада - 1092.pdf"), "заказ");
     assert.equal(guessKind("Папка заказа", FOLDER), "папка");
     assert.equal(guessKind("скан"), "прочее");
-    assert.equal(guessKind("ТЗ дог 818 подписанный айзада.pdf"), "прочее");
-    assert.equal(guessKind("ТЗ_КОСТЮМ_ФУКРА_Айзада_942_1.pdf"), "прочее");
+    assert.equal(guessKind("ТЗ дог 818 подписанный айзада.pdf"), "тз");
+    assert.equal(guessKind("ТЗ_КОСТЮМ_ФУКРА_Айзада_942_1.pdf"), "тз");
+    assert.equal(guessKind("торг 3 дог 1084 Айзада.pdf"), "торг-3");
+    assert.equal(guessKind("Претензия дог 1065 Айзада.pdf"), "претензия");
+    assert.equal(guessKind("Письмо-признание дог 1149.pdf"), "письмо");
+    assert.equal(guessKind("1065 корр подписан.pdf"), "корректировка");
+    assert.equal(guessKind("предоплата 448.pdf"), "платёжка");
   });
 
   it("указанный в карточке вид важнее догадки", () => {
