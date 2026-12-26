@@ -165,6 +165,8 @@ function normalize(data) {
       // предоплата и нет отгрузки — по деньгам он не отличим от того, что
       // шьётся прямо сейчас. Поэтому это отдельное поле, а не расчёт.
       status: o.status ?? "",
+      // Груз лежит на складе временного хранения: такие долги показываются отдельно.
+      ...(o.svh === true ? { svh: true } : {}),
       note: o.note ?? "",
     })),
     shipments: (Array.isArray(data?.shipments) ? data.shipments : []).map(normalizeShipment),

@@ -36,6 +36,13 @@ describe("записи базы", () => {
     assert.deepEqual(sameData(data, back), []);
   });
 
+  it("отметка СВХ доходит до страницы и не стирается при сохранении", () => {
+    const data = prepare({ orders: [{ id: "1", svh: true }, { id: "2" }] });
+    assert.equal(data.orders[0].svh, true);
+    assert.equal("svh" in data.orders[1], false);
+    assert.deepEqual(diff(stored(data), split(prepare(data))), []);
+  });
+
   it("деньги, документы, водитель и адреса — в отдельных частях", () => {
     const rows = split(sample());
     const main = JSON.stringify(rows.filter((r) => r.part === "main"));

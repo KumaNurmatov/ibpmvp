@@ -61,6 +61,16 @@ jobs:
             echo "Проставлено в: $files"
           fi
 
+      - name: Привязать файлы к версии
+        # Браузер держит файлы до 10 минут, и новая страница собиралась со
+        # старым расчётом. С версией в адресе все файлы страницы — одной выкладки.
+        run: |
+          set -euo pipefail
+          v="$(git rev-parse --short HEAD)"
+          find web -path web/tests -prune -o \( -name '*.html' -o -name '*.js' \) -print0 \
+            | xargs -0 sed -i -E "s#([\"'])(\.{1,2}/[A-Za-z0-9_./-]+\.(js|css))([\"'])#\1\2?v=${v}\4#g"
+          grep -q "ledger.js?v=${v}" web/index.html
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
