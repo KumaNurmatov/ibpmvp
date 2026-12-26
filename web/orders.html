@@ -184,7 +184,7 @@ function draw() {
 
 /**
  * Карточка заказа. Сверху стадия, под ней номер договора и сколько заказано
- * (штуки и сумма), справа фото изделия, под ним цвета, внизу — чем
+ * (штуки, сумма и цена пошива), справа фото изделия, под ним цвета, внизу — чем
  * закончилась оплата: полоса и доля. Отгруженное здесь не показывается: оно
  * есть в таблице и в «Отправках», а в карточке чаще ищут, сколько заказали.
  * Номер заказа тоже убран: он есть в таблице и карточке заказа, а здесь
@@ -210,6 +210,7 @@ function drawCards(rows) {
             <div>
               <div class="no">${escapeHtml(o.contract_no || o.key)}</div>
               <div class="sub2">${qty(o.get("ordered_qty"))} шт<span class="m"> · ${money(c.order_sum)}</span></div>
+              ${o.get("unit_price") != null ? `<div class="sub2 m">Цена пошива <b class="price">${money(o.get("unit_price"))}</b></div>` : ""}
               <div class="what">${escapeHtml(o.get("item") || "изделие не указано")}</div>
             </div>
             ${photoImg(o, { className: "shot" })}

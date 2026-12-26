@@ -418,6 +418,7 @@ label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
 .ocard .face { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 12px; align-items: center; }
 .ocard .no { font-size: 19px; font-weight: 600; letter-spacing: -0.02em; }
 .ocard .sub2 { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ocard .sub2 .price { color: var(--ink); font-weight: 600; }
 .ocard .what { font-size: 13px; color: var(--faint); margin-top: 2px; }
 /* Снимки изделий вертикальные, поэтому и рамка вертикальная, 3:4. */
 .ocard .shot {
