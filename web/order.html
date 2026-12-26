@@ -509,6 +509,9 @@ function acceptance(o) {
     <tr><th>Вывод</th><td colspan="3">${c.settled
       ? `<b style="color:var(--ok)">Сделка закрыта.</b> Недоплата ${money(c.remainder)} это ровно
          непринятое — за всё принятое заплачено.`
+      : c.remainder < 0
+        ? `<b style="color:var(--ok)">Сделка закрыта.</b> Переплата ${money(-c.remainder)}:
+           зачесть в другой договор.`
       : c.unexplained > 0
         ? `<b style="color:var(--bad)">Недоплачено сверх непринятого ${money(c.unexplained)}.</b>
            Непринятое объясняет только ${money(c.rejected_sum)} из ${money(c.remainder)}.`

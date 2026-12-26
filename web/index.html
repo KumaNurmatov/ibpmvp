@@ -76,7 +76,7 @@
 <script type="module">
 import { byMonth, groupedBars, lineChart, shortMoney } from "./lib/charts.js";
 import { money } from "./lib/ledger.js";
-import { funnel, stage, stageOf, tasks } from "./lib/stages.js";
+import { funnel, inBalance, overpaid, stage, stageOf, tasks } from "./lib/stages.js";
 import { balanceScale, ring, sparkline } from "./lib/ui.js";
 import { photoImg } from "./lib/photo.js";
 import { dateRu, escapeHtml, fatal, loadOrders, mountShell, qty, showUpdated } from "./lib/shell.js";
@@ -163,7 +163,7 @@ function drawFlow(orders) {
 
 
 function drawTiles(orders) {
-  const open = orders.filter((o) => stageOf(o) !== "closed");
+  const open = orders.filter(inBalance);
   // Непринятое из остатка вычтено (due). Закрытый договор в остаток не входит:
   // у него недоплата — ровно непринятое,
   // перечислять по нему больше нечего, хотя расчётный остаток и не ноль.
@@ -335,7 +335,7 @@ function drawAttention(orders) {
  * (переплата, предоплата отменённого заказа). Знак — словами и цветом.
  */
 function drawDebt(orders) {
-  const live = orders.filter((o) => stageOf(o) !== "closed");
+  const live = orders.filter(inBalance);
   const rows = live
     .filter((o) => o.computed.due !== null && Math.abs(o.computed.due) > 0.5)
     .map((o) => ({ o, sum: o.computed.due }));
@@ -365,7 +365,7 @@ function drawDebt(orders) {
         <div class="top"><b class="c">${escapeHtml(o.contract_no || o.key)}</b>
           <b class="sum">${sum < 0 ? "− " : ""}${money(Math.abs(sum))}</b></div>
         <div class="what">${escapeHtml(o.get("item") || "")}</div>
-        <div class="st">${escapeHtml(stage(stageOf(o)).name)}${svh(o) ? " · СВХ" : ""}</div>
+        <div class="st">${escapeHtml(stage(stageOf(o)).name)}${svh(o) ? " · СВХ" : ""}${overpaid(o) ? " · переплата, зачесть" : ""}</div>
         ${short(o.note) ? `<div class="note">${escapeHtml(short(o.note))}</div>` : ""}
       </div></a>`;
   const group = (title, list, cls) => list.length ? `<div class="grp ${cls}">

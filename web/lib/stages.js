@@ -34,6 +34,18 @@ const isPrepay = (p) => p.kind === "предоплата";
 const isPostpay = (p) => p.kind.startsWith("постоплата") || p.kind.startsWith("доп");
 
 /**
+ * Переплата: приёмка отмечена, а денег пришло больше, чем отгружено. По
+ * такому заказу ждать нечего, он закрыт, но лишнее зачтут в другой договор.
+ */
+export function overpaid(order) {
+  const c = order.computed;
+  return !order.status && !c.settled && c.remainder !== null && c.remainder < -EPS && c.rejected_qty !== null;
+}
+
+/** Входит ли заказ в общий остаток: все незакрытые и закрытые с переплатой. */
+export const inBalance = (order) => stageOf(order) !== "closed" || overpaid(order);
+
+/**
  * Ключ стадии. Одно правило на дашборд, таблицу и карточку.
  *
  * Сделка закрыта не тогда, когда остаток ноль, а когда заплачено за всё
@@ -50,7 +62,7 @@ export function stageOf(order) {
   if (!shipped) return order.payments.some(isPrepay) ? "production" : "prepay";
   // Отгрузка есть, но посчитать нечем — цены или количества не хватает.
   if (c.remainder === null || c.remainder === undefined) return "acceptance";
-  if (Math.abs(c.remainder) <= EPS || c.settled) return "closed";
+  if (Math.abs(c.remainder) <= EPS || c.settled || overpaid(order)) return "closed";
   if (!order.payments.some(isPostpay)) return "shipped";
   // Постоплата прошла, но остаток остался: без приёмки непонятно, спор это
   // или просто непринятый товар.
@@ -85,6 +97,8 @@ function moneyAtStake(order, key) {
   const c = order.computed;
   if (key === "prepay") return expectedPrepay(order) ?? 0;
   if (key === "production") return 0;
+  // Закрытый заказ денег не ждёт; его переплата видна в вычетах из остатка.
+  if (key === "closed") return 0;
   // За остановленным заказом стоят уже перечисленные деньги: их придётся
   // вернуть или зачесть в другой заказ.
   if (key === "stopped") return c.paid || 0;
