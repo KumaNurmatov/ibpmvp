@@ -218,9 +218,11 @@ function render(o, ride) {
       ${tile("Сумма заказа", money(c.order_sum), `${qty(o.get("ordered_qty"))} × ${money(price)}`)}
       ${tile("Сумма отгрузки", money(c.shipment_sum), `${qty(o.get("shipped_qty"))} × ${money(price)}`)}
       ${tile("Оплачено", money(c.paid), `${o.payments.length} ${plural(o.payments.length)}`)}
-      ${tile("Остаток", money(c.remainder),
-             c.remainder_units != null ? `≈ ${qty(c.remainder_units)} шт` : "нет данных об отгрузке",
-             (c.remainder || 0) > 0.5 ? "bad" : (c.remainder === 0 ? "ok" : ""))}
+      ${tile("Остаток", money(c.due),
+             c.due_units == null ? "нет данных об отгрузке"
+               : c.due !== c.remainder ? `за вычетом непринятых ${qty(c.rejected_qty)} шт`
+               : `≈ ${qty(c.due_units)} шт`,
+             (c.due || 0) > 0.5 ? "bad" : (c.due === 0 ? "ok" : ""))}
     </div>
 
     <div class="card">${o.payments.length ? `<table>

@@ -151,6 +151,20 @@ describe("приёмка", () => {
     assert.equal(o.computed.unexplained, -85200);     // 74 800 − 160 000
   });
 
+  it("непринятое вычитается из того, что ещё должны", () => {
+    const o = order({ payments: [PREPAY], acceptance: { rejected_qty: 10 } });
+    assert.equal(o.computed.remainder, 174800);
+    assert.equal(o.computed.due, 170800);             // 174 800 − 10 × 400
+    assert.equal(funnel([o]).find((r) => r.key === "shipped").sum, 170800);
+  });
+
+  it("закрытому заказу платить нечего, а спорная приёмка остаток не уменьшает", () => {
+    const paid = order({ payments: [PREPAY, partial], acceptance: { rejected_qty: 187 } });
+    assert.equal(paid.computed.due, 0);
+    const odd = order({ payments: [PREPAY, partial], acceptance: { rejected_qty: 400 } });
+    assert.equal(odd.computed.due, 74800);
+  });
+
   it("без приёмки ничего не выдумывается", () => {
     const o = order({ payments: [PREPAY, partial] });
     assert.equal(o.computed.rejected_qty, null);
