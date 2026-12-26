@@ -10,7 +10,7 @@ import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 
 import { orderFromRecord } from "../lib/ledger.js";
-import { funnel, stageOf, tasks } from "../lib/stages.js";
+import { inBalance, funnel, stageOf, tasks } from "../lib/stages.js";
 
 const PREPAY = { kind: "предоплата", date: "2026-04-16", amount: 150000 };
 const POSTPAY = { kind: "постоплата", date: "2026-06-25", amount: 174800 };
@@ -163,6 +163,19 @@ describe("приёмка", () => {
     assert.equal(paid.computed.due, 0);
     const odd = order({ payments: [PREPAY, partial], acceptance: { rejected_qty: 400 } });
     assert.equal(odd.computed.due, 74800);
+  });
+
+  it("переплата после приёмки закрывает заказ, но остаётся в общем остатке", () => {
+    const over = { ...PREPAY, amount: 400000 };         // отгружено на 324 800
+    const o = order({ payments: [over], acceptance: { rejected_qty: 0 } });
+    assert.equal(stageOf(o), "closed");
+    assert.equal(o.computed.due, -75200);
+    assert.equal(inBalance(o), true);
+    assert.deepEqual(tasks([o]), []);
+    // Пока приёмка не отмечена, закрывать рано.
+    assert.equal(stageOf(order({ payments: [over] })), "shipped");
+    // Обычный закрытый заказ в остаток не входит.
+    assert.equal(inBalance(order()), false);
   });
 
   it("без приёмки ничего не выдумывается", () => {
