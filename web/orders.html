@@ -130,8 +130,10 @@ function drawStages(orders) {
   const counts = new Map(STAGES.map((s) => [s.key, 0]));
   for (const o of orders) counts.set(stageOf(o), (counts.get(stageOf(o)) || 0) + 1);
 
-  const items = [{ key: "", name: "Все", count: orders.length },
-                 ...STAGES.map((s) => ({ key: s.key, name: s.name, count: counts.get(s.key), cls: s.cls }))];
+  // Сначала то, что шьётся сейчас, потом остальные ступени по порядку, «Все» — последней.
+  const order = [stage("production"), ...STAGES.filter((s) => s.key !== "production")];
+  const items = [...order.map((s) => ({ key: s.key, name: s.name, count: counts.get(s.key), cls: s.cls })),
+                 { key: "", name: "Все", count: orders.length }];
   document.querySelector("#stages").innerHTML = pills(items, { current: stageKey });
 
   for (const button of document.querySelectorAll("[data-pill]")) {
